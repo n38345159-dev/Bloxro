@@ -2,13 +2,17 @@
 
 **[Play it in your browser](https://n38345159-dev.github.io/Bloxro/)** | **[Download the Windows apps](https://github.com/n38345159-dev/Bloxro/releases/latest)**
 
-A 3D block game platform: play games with friends, and make your own with **drag-and-drop code blocks** (Scratch style, no typing code).
+A 3D block game platform: play games with friends, and make your own with **drag-and-drop code blocks** (Scratch style). Want to type instead? One button turns your blocks into Lua, and back again.
 
 ![Website](docs/site.png)
 
 | Bloxro Studio: snap code together | Multiplayer |
 |---|---|
 | ![Studio](docs/studio.png) | ![Multiplayer](docs/multiplayer.png) |
+
+| Screen tab: make buttons, text and bars | Keyboard version: the same code in Lua |
+|---|---|
+| ![Screen tab](docs/screen.png) | ![Lua](docs/lua.png) |
 
 ## What's in the box
 
@@ -29,6 +33,23 @@ Windows may say "Windows protected your PC" because the apps aren't signed (that
 5. Press **Publish** and it shows up in the Player.
 
 To say hello with the player's name: `when a player joins` → `show text (join "hello! my name is " (player name)) at top of screen`
+
+## Buttons and text on the screen
+
+Open the **Screen** tab, add a button, drag it where you want it, then click **Make it do something**. The blocks are in the *Screen* group.
+
+## Typing code (Lua)
+
+In the **Code** tab, click **Keyboard version** to see your blocks as Lua. Change it, then click **Block version** to go back. Tap **All the commands** to see everything you can type.
+
+```lua
+gui.Button.onClick(function(player)
+  gui.Button.text = "hello! my name is " .. player.name
+  player.launch(100)
+end)
+```
+
+It is a small, simple Lua made for Bloxro, so Roblox scripts won't work if you paste them in. There are no tables or custom functions, and `-- comments` are lost if you change the blocks afterwards.
 
 ## Play with friends
 
@@ -55,6 +76,7 @@ npm run build        # both .exe installers, in dist/
 - `shared/room.js`: the game brain. Runs the drag-and-drop scripts, on the server and in Studio's Play button
 - `shared/templates.js`: the starter games
 - `public/js/blocks.js`: the list of code blocks (one line each). A new block also needs its action in `room.js`
+- `public/js/lua.js`: turns blocks into Lua and Lua into blocks
 - `server/`: website, saved games, multiplayer
 - `desktop/`: the two Windows apps
 

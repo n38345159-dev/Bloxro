@@ -17,8 +17,8 @@ const run = (r, s) => { for (let i = 0; i < s * 30; i++) r.tick(); };
 test('every starter game only uses blocks that exist, and runs', () => {
   for (const [id, t] of Object.entries(TEMPLATES)) {
     const g = t.make();
-    const types = JSON.stringify(g).match(/"type":"\w+"/g) || [];
-    for (const x of types) { const n = x.slice(8, -1); assert.ok(n.startsWith('ev_') || SUPPORTED.includes(n), `${id}: ${n}`); }
+    const types = JSON.stringify([g.script, ...g.parts.map(p => p.script)]).match(/"type":"\w+"/g) || [];
+    for (const x of types) { const n = x.slice(8, -1); assert.ok(n.startsWith('ev_') || n === 'gu_click' || SUPPORTED.includes(n), `${id}: ${n}`); }
     const { r } = make(g.parts, g); r.join('a', 'Al', {}); run(r, 5);
     assert.equal(r.players.size, 1);
   }

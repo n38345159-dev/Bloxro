@@ -94,11 +94,29 @@ function hangout() {
   return game('Disco Island', 'Chill with friends, dance on the disco floor and bounce to the moon.', p, { vars: ['Clicks'], settings: { sky: 'sunset' },
     script: script([B('ev_key', { KEY: 'e' }), B('pl_say', {}, { TEXT: T('*dances*') }), B('pl_launch', {}, { N: N(35) })], [B('ev_join'), B('ui_text', { AT: 'bottom' }, { TEXT: T('Press E to dance') })]) });
 }
+function shop() {
+  const p = [part('Floor', [0, -1, 0], [80, 2, 80], '#ffd9ec', { material: 'plastic' }), spawn([0, 0.5, 22])];
+  p.push(part('Mega Coin', [0, 6, 0], [9, 1.4, 9], '#ffcf1f', { shape: 'cylinder', rot: [90, 0, 0], material: 'neon', label: 'CLICK ME', script: script(
+    [B('ev_click'), B('st_change', { VAR: 'Coins' }, { V: N(1) }), B('so_play', { S: 'coin' }), B('lo_size', {}, { N: N(115) }), B('co_wait', {}, { SECS: N(0.1) }), B('lo_size', {}, { N: N(100) })],
+    [B('ev_start'), B('co_forever', {}, { DO: DO(B('mo_spin', { AXIS: 'y' }, { N: N(3) })) })]) }));
+  ['#ff5fa2', '#9b5de5', '#2f9bff', '#3ddc84', '#ffd23f'].forEach((c, i) => p.push(part('Sky Step ' + (i + 1), [22 + i * 2, 5 + i * 9, 10 - i * 11], [9, 1, 9], c, { material: 'neon' })));
+  p.push(part('Trophy', [32, 46.5, -45], [12, 1, 12], '#ffd700', { material: 'neon', label: 'YOU MADE IT', script: script([B('ev_touch'), B('st_change', { VAR: 'Wins' }, { V: N(1) }), B('ui_win'), B('so_play', { S: 'win' })]) }));
+  const gui = [
+    { id: 'gbox', name: 'Shop', type: 'box', x: 2, y: 21, w: 25, h: 33, color: '#7a4dff', text: '' }, { id: 'gtitle', name: 'Title', type: 'text', x: 2, y: 22, w: 25, h: 7, text: 'SHOP', font: 6 },
+    { id: 'gspeed', name: 'Buy Speed', type: 'button', x: 4, y: 30, w: 21, h: 10.5, text: 'SPEED\n10 coins', color: '#18b663', font: 4 }, { id: 'gjump', name: 'Buy Jump', type: 'button', x: 4, y: 42, w: 21, h: 10.5, text: 'JUMP\n15 coins', color: '#ff7a3d', font: 4 },
+    { id: 'gbar', name: 'Goal Bar', type: 'bar', x: 35, y: 24, w: 30, h: 5, text: 'Coins', color: '#ffb800', value: 0, font: 4 }];
+  const buy = (g, cost, act, text) => [B('gu_click', { G: g }), B('co_ifelse', {}, { IF: V(B('op_cmp', { OP: '<' }, { A: V(B('st_get', { VAR: 'Coins' })), B: N(cost) })),
+    DO: DO(B('ui_big', {}, { TEXT: T('Not enough coins!'), SECS: N(1) }), B('so_play', { S: 'sad' })), ELSE: DO(B('st_change', { VAR: 'Coins' }, { V: N(-cost) }), ...act, B('ui_big', {}, { TEXT: T(text), SECS: N(1) }), B('so_play', { S: 'ding' })) })];
+  return { ...game('Coin Shop', 'Click the mega coin, spend coins in the shop, then jump to the top!', p, { stats: ['Coins', 'Wins'], settings: { sky: 'candy' },
+    script: script(buy('gspeed', 10, [B('pl_speed', {}, { N: N(32) })], 'ZOOM!'), buy('gjump', 15, [B('pl_jump', {}, { N: N(75) })], 'BOING!'),
+      [B('ev_join'), B('co_forever', {}, { DO: DO(B('gu_bar', { G: 'gbar' }, { N: V(B('op_math', { OP: '*' }, { A: V(B('st_get', { VAR: 'Coins' })), B: N(4) })) }), B('co_wait', {}, { SECS: N(0.2) })) })]) }), gui };
+}
 export const TEMPLATES = {
   baseplate: { title: 'Empty Baseplate', make: () => game('My Game', '', [part('Baseplate', [0, -1, 0], [100, 2, 100], '#5ecb4f', { material: 'grass' }), spawn([0, 0.5, 0])]) },
   obby: { title: 'Obby', starter: true, make: obby },
   coins: { title: 'Coin Game', starter: true, make: coins },
   zombies: { title: 'Zombies', starter: true, make: zombies },
+  shop: { title: 'Clicker Shop', starter: true, make: shop },
   hangout: { title: 'Hangout', starter: true, make: hangout },
 };
 

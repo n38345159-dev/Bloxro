@@ -9,6 +9,7 @@ export const MATERIALS = ['plastic', 'neon', 'glass', 'wood', 'grass', 'brick', 
 export const SKIES = ['day', 'sunset', 'night', 'space', 'candy'];
 export const HATS = ['none', 'cap', 'crown', 'horns', 'cone', 'tophat', 'antenna'];
 export const FACES = ['smile', 'cool', 'silly', 'wow', 'sleepy'];
+export const GUI_TYPES = ['text', 'button', 'bar', 'box'];
 const MAX_PARTS = 2000, MAX_CLONES = 300, MAX_THREADS = 800, MAX_TEXT = 300;
 
 const num = (v, d = 0, lo = -1e5, hi = 1e5) => {
@@ -31,6 +32,8 @@ export function cleanAvatar(a) {
 }
 export const cleanName = n => str(n, 20).replace(/[^\p{L}\p{N}_ -]/gu, '').trim() || 'Guest';
 
+// half-typed Lua that doesn't work yet (Studio only)
+const bad = o => (typeof o.luaBad === 'string' ? { luaBad: o.luaBad.slice(0, 50000) } : {});
 function cleanPart(p, i) {
   p = p || {};
   return {
@@ -38,8 +41,13 @@ function cleanPart(p, i) {
     pos: vec(p.pos, [0, 0, 0]), size: vec(p.size, [4, 1, 4], 0.1, 2000), rot: vec(p.rot, [0, 0, 0]),
     color: color(p.color, '#a0a4b0'), material: pick(p.material, MATERIALS), opacity: num(p.opacity, 1, 0, 1),
     solid: p.solid !== false, anchored: p.anchored !== false, label: str(p.label, 80),
-    script: p.script && typeof p.script === 'object' ? p.script : null,
+    script: p.script && typeof p.script === 'object' ? p.script : null, ...bad(p),
   };
+}
+export function cleanGui(g, i = 0) {
+  g = g || {}; const type = pick(g.type, GUI_TYPES);
+  return { id: str(g.id, 40) || 'g' + i, name: str(g.name, 40) || 'Text', type, x: num(g.x, 40, -50, 150), y: num(g.y, 40, -50, 150), w: num(g.w, 20, 1, 200), h: num(g.h, 10, 1, 200),
+    text: str(g.text, 200), color: color(g.color, '#2f7bff'), textColor: color(g.textColor, '#ffffff'), font: num(g.font, 5, 1, 40), value: num(g.value, 100, 0, 100), visible: g.visible !== false };
 }
 export function cleanGame(g) {
   g = g && typeof g === 'object' ? g : {};
@@ -49,14 +57,15 @@ export function cleanGame(g) {
     name: str(g.name, 50).trim() || 'My Game', desc: str(g.desc, 400),
     settings: { sky: pick(s.sky, SKIES), gravity: num(s.gravity, 100, 5, 400), speed: num(s.speed, 16, 0, 100), jump: num(s.jump, 50, 0, 200) },
     vars: names(g.vars), stats: names(g.stats),
-    script: g.script && typeof g.script === 'object' ? g.script : null,
+    script: g.script && typeof g.script === 'object' ? g.script : null, ...bad(g),
     parts: (Array.isArray(g.parts) ? g.parts : []).slice(0, MAX_PARTS).map(cleanPart)
       .filter(p => !seen.has(p.id) && seen.add(p.id)),
+    gui: (Array.isArray(g.gui) ? g.gui : []).slice(0, 100).map(cleanGui).filter(p => !seen.has('g:' + p.id) && seen.add('g:' + p.id)),
   };
 }
 
 // What a browser needs to draw a part (no scripts).
-const view = ({ script, home, vy, touching, clone, ...p }) => p;
+const view = ({ script, luaBad, home, vy, touching, clone, ...p }) => p;
 
 export class Room {
   constructor(game, send) {
@@ -69,6 +78,7 @@ export class Room {
     this.time = 0; this.nextId = 1; this.clones = 0;
     this.changed = new Map(); this.added = []; this.removed = [];
     this.statsDirty = false;
+    this.gui = new Map(this.game.gui.map(x => [x.id, { ...x }])); // what new players see
     for (const p of this.game.parts) this.addPart(p);
     this.fire('ev_start');
   }
@@ -84,11 +94,11 @@ export class Room {
     const p = {
       id, name: cleanName(name), avatar: cleanAvatar(avatar), pos: [0, 5, 0], yaw: 0, anim: 0, hp: 100,
       speed: this.game.settings.speed, jump: this.game.settings.jump, stats: new Map(this.game.stats.map(s => [s, 0])),
-      checkpoint: null, keys: new Set(), dead: 0, seq: 0, moved: true, chatAt: 0,
+      checkpoint: null, keys: new Set(), gui: new Map([...this.gui].map(([k, x]) => [k, { ...x }])), dead: 0, seq: 0, moved: true, chatAt: 0,
     };
     this.players.set(id, p);
     this.send(id, {
-      t: 'welcome', id, name: this.game.name, settings: this.game.settings, statNames: this.game.stats,
+      t: 'welcome', id, name: this.game.name, settings: this.game.settings, statNames: this.game.stats, gui: [...p.gui.values()],
       parts: [...this.parts.values()].map(view), players: [...this.players.values()].map(q => this.pview(q)),
     });
     for (const q of this.players.values()) if (q !== p) this.send(q.id, { t: 'join', p: this.pview(p) });
@@ -141,6 +151,9 @@ export class Room {
     else if (m.t === 'click') {
       const part = this.parts.get(m.id);
       if (part) this.fire('ev_click', { player: p, only: part });
+    } else if (m.t === 'guiclick') {
+      const x = p.gui.get(m.id);
+      if (x?.type === 'button' && x.visible) this.fire('gu_click', { player: p, test: b => b.fields?.G === x.id });
     } else if (m.t === 'key') {
       const k = str(m.k, 12);
       if (!m.down) return void p.keys.delete(k);
@@ -164,7 +177,7 @@ export class Room {
         if (hat?.type !== type || (test && !test(hat))) continue;
         const key = `${hat.id}|${self?.id}|${player?.id}`;
         // spamming a click / touch doesn't stack up copies of the same script
-        if (['ev_touch', 'ev_click', 'ev_key'].includes(type) && this.threads.some(t => t.key === key)) continue;
+        if (['ev_touch', 'ev_click', 'ev_key', 'gu_click'].includes(type) && this.threads.some(t => t.key === key)) continue;
         if (this.threads.length >= MAX_THREADS) return;
         const ctx = { self, player };
         this.threads.push({ key, ctx, wake: 0, gen: this.run(hat.next?.block, ctx) });
@@ -190,6 +203,16 @@ export class Room {
   n(b, name, ctx) { return num(this.val(b, name, ctx)); }
   // Blocks that talk about "the player": whoever started the script, or everybody.
   who(ctx) { return ctx.player ? (this.players.has(ctx.player.id) ? [ctx.player] : []) : [...this.players.values()]; }
+  // change an on-screen thing for "the player", or for everybody (and people who join later)
+  setGui(b, ctx, fields) {
+    const id = b.fields?.G;
+    if (!ctx.player && this.gui.has(id)) Object.assign(this.gui.get(id), fields);
+    for (const p of this.who(ctx)) {
+      const x = p.gui.get(id);
+      if (!x || Object.keys(fields).every(k => x[k] === fields[k])) continue;
+      Object.assign(x, fields); this.send(p.id, { t: 'gx', id, f: fields });
+    }
+  }
   set(part, field, value) {
     part[field] = value;
     if (!this.changed.has(part.id)) this.changed.set(part.id, new Set());
@@ -314,6 +337,12 @@ const STATEMENTS = {
   *ui_text(r, b, c) { const text = show(r.val(b, 'TEXT', c)); for (const p of r.who(c)) r.send(p.id, { t: 'gui', at: pick(F(b).AT, ['top', 'middle', 'bottom']), text }); },
   *ui_big(r, b, c) { const text = show(r.val(b, 'TEXT', c)); for (const p of r.who(c)) r.send(p.id, { t: 'big', text, secs: num(r.val(b, 'SECS', c), 2, 0.2, 60) }); },
   *ui_clear(r, b, c) { for (const p of r.who(c)) r.send(p.id, { t: 'gui', at: 'all', text: '' }); },
+  *gu_text(r, b, c) { r.setGui(b, c, { text: show(r.val(b, 'TEXT', c)).slice(0, 200) }); },
+  *gu_show(r, b, c) { r.setGui(b, c, { visible: true }); },
+  *gu_hide(r, b, c) { r.setGui(b, c, { visible: false }); },
+  *gu_color(r, b, c) { r.setGui(b, c, { color: color(F(b).COLOR, '#ffffff') }); },
+  *gu_bar(r, b, c) { r.setGui(b, c, { value: num(r.val(b, 'N', c), 0, 0, 100) }); },
+  *gu_move(r, b, c) { r.setGui(b, c, { x: num(r.val(b, 'X', c), 0, -50, 150), y: num(r.val(b, 'Y', c), 0, -50, 150) }); },
   *ui_win(r, b, c) { for (const p of r.who(c)) r.all({ t: 'win', id: p.id, name: p.name }); },
   // player
   *pl_kill(r, b, c) { for (const p of r.who(c)) r.hurt(p, 1000); },
@@ -376,6 +405,7 @@ const VALUES = {
     const x = r.n(b, 'A', c), y = r.n(b, 'B', c), lo = Math.min(x, y), hi = Math.max(x, y);
     return Number.isInteger(x) && Number.isInteger(y) ? lo + Math.floor(Math.random() * (hi - lo + 1)) : lo + Math.random() * (hi - lo);
   },
+  op_bool: (r, b) => F(b).B !== 'false',
   op_round: (r, b, c) => Math.round(r.n(b, 'A', c)),
   op_join: (r, b, c) => str(show(r.val(b, 'A', c)) + show(r.val(b, 'B', c))),
   op_cmp(r, b, c) {
