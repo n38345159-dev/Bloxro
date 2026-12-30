@@ -62,6 +62,7 @@ test('server: publish, ownership, multiplayer, no file leaks', async () => {
   try {
     const post = await fetch(u + '/api/games', { method: 'POST', headers: h('a'), body: JSON.stringify({ author: 'Al', game: TEMPLATES.obby.make() }) }).then(r => r.json());
     assert.ok(post.id);
+    assert.match((await fetch(u + '/api/info').then(r => r.json())).version, /^\d+\.\d+\.\d+$/);
     assert.ok((await fetch(`${u}/api/games/${post.id}`, { headers: h('a') }).then(r => r.json())).game);
     assert.ok(!(await fetch(`${u}/api/games/${post.id}`, { headers: h('b') }).then(r => r.json())).game);
     assert.equal((await fetch(`${u}/api/games/${post.id}`, { method: 'DELETE', headers: h('b') })).status, 403);

@@ -15,6 +15,7 @@ const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const NM = fs.existsSync(path.join(ROOT, 'node_modules/three/build')) ? path.join(ROOT, 'node_modules') : path.join(ROOT, 'desktop/vendor');
 const RELEASES = 'https://github.com/n38345159-dev/Bloxro/releases/latest/download/';
 const DOWNLOADS = { player: 'Bloxro-Player-Setup.exe', studio: 'Bloxro-Studio-Setup.exe' };
+const VERSION = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version;
 const ROOM_SIZE = 12;
 const MIME = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json',
@@ -84,7 +85,7 @@ export function startServer({ port = 3000, dataDir = path.join(ROOT, 'data'), ho
     if (parts[0] === 'info') {
       const dl = {};
       for (const [k, f] of Object.entries(DOWNLOADS)) dl[k] = fs.existsSync(path.join(ROOT, 'dist', k, f)) ? `/downloads/${k}/${f}` : RELEASES + f;
-      return json(200, { app: 'bloxro', lan: lanUrls(server.address().port), downloads: dl });
+      return json(200, { app: 'bloxro', version: VERSION, lan: lanUrls(server.address().port), downloads: dl });
     }
     if (parts[0] !== 'games') return json(404, { error: 'Not found' });
     if (parts.length === 1 && req.method === 'GET') return json(200, [...games.values()].map(g => meta(g, key)));

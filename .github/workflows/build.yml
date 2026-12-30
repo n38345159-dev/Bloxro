@@ -24,7 +24,13 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm }
       - run: npm ci
+      # version = first two numbers from package.json + this run's number
+      - shell: bash
+        run: |
+          V="$(node -p "require('./package.json').version.split('.').slice(0,2).join('.')").${{ github.run_number }}"
+          npm version "$V" --no-git-tag-version --allow-same-version
+          echo "V=$V" >> "$GITHUB_ENV"
       - run: npm run build
       - shell: bash
         env: { GH_TOKEN: '${{ github.token }}' }
-        run: gh release create "v1.0.${{ github.run_number }}" dist/player/Bloxro-Player-Setup.exe dist/studio/Bloxro-Studio-Setup.exe --target "$GITHUB_SHA" --title "Bloxro 1.0.${{ github.run_number }}" --notes "Download Player to play. Download Studio to make games."
+        run: gh release create "v$V" dist/player/Bloxro-Player-Setup.exe dist/studio/Bloxro-Studio-Setup.exe --target "$GITHUB_SHA" --title "Bloxro $V" --notes "Download Player to play. Download Studio to make games."
