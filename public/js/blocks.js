@@ -1,19 +1,21 @@
 // All the drag-and-drop code blocks. Each line is: type, category, kind, words.
 // {N=5} number, {T="hi"} text, {?A} true/false slot, {DO:} slot for blocks, {K:list} dropdown.
 import { SOUNDS } from './sound.js';
-import { MATERIALS } from '/shared/room.js';
+import { MATERIALS } from '../shared/room.js';
 const Blockly = window.Blockly;
-export const env = { vars: () => [], stats: () => [], parts: () => [] };
+export const env = { vars: () => [], stats: () => [], parts: () => [], guis: () => [] };
 const CATS = { events: ['Events', '#FFBF00'], motion: ['Motion', '#4C97FF'], looks: ['Looks', '#9966FF'], player: ['Player', '#FF5C77'], screen: ['Screen', '#12B5A6'], sound: ['Sound', '#CF63CF'], control: ['Control', '#FFAB19'], sensing: ['Sensing', '#5CB1D6'], ops: ['Math', '#59C059'], vars: ['Variables', '#FF8C1A'] };
 const same = l => l.map(x => [x, x]);
-const LISTS = {
+export const LISTS = {
   dir: [['up ⬆', 'up'], ['down ⬇', 'down'], ['left ⬅', 'left'], ['right ➡', 'right'], ['forward', 'forward'], ['back', 'back']],
   axis: [['around ↻', 'y'], ['flip', 'x'], ['roll', 'z']], xyz: [['height (y)', 'y'], ['left/right (x)', 'x'], ['forward/back (z)', 'z']],
   key: [['space', 'space'], ['any key', 'any'], ...same('efqrxzcvtgbnhjklmuiopywasd1234567890'.split('')), ['up arrow', 'up'], ['down arrow', 'down'], ['left arrow', 'left'], ['right arrow', 'right']],
   mat: same(MATERIALS), solid: [['solid', 'solid'], ['ghost (walk through)', 'ghost']], at: same(['top', 'middle', 'bottom']), sound: same(SOUNDS), op: [['+', '+'], ['-', '-'], ['×', '*'], ['÷', '/'], ['remainder ÷', 'mod']], cmp: same(['=', '<', '>']),
+  bool: same(['true', 'false']), gui: () => guiList(), button: () => guiList('button'), bar: () => guiList('bar'),
   vars: () => orNone(env.vars()), stats: () => orNone(env.stats()), parts: () => [['this block', 'me'], ...env.parts()],
 };
 const orNone = l => (l.length ? same(l) : [['(make one first!)', '']]);
+const guiList = t => { const l = env.guis().filter(g => !t || g[2] === t).map(g => [g[0], g[1]]); return l.length ? l : [[`(add a ${t || 'thing'} in the Screen tab)`, '']]; };
 const H = 'hat', S = 'do', R = 'say', Q = 'ask', E = 'end';
 export const DEFS = [
   ['ev_start', 'events', H, 'when game starts 🏁'], ['ev_touch', 'events', H, 'when a player touches me'], ['ev_click', 'events', H, 'when I get clicked'], ['ev_key', 'events', H, 'when {KEY:key} key pressed'], ['ev_join', 'events', H, 'when a player joins'], ['ev_died', 'events', H, 'when a player dies'], ['ev_msg', 'events', H, 'when I hear {MSG=~go!}'], ['ev_broadcast', 'events', S, 'shout {MSG=~go!}'],
@@ -21,10 +23,11 @@ export const DEFS = [
   ['lo_color', 'looks', S, 'set my color to {COLOR#}'], ['lo_randcolor', 'looks', S, 'random color!'], ['lo_hide', 'looks', S, 'hide'], ['lo_show', 'looks', S, 'show'], ['lo_size', 'looks', S, 'set my size to {N=150} %'], ['lo_opacity', 'looks', S, 'make me {N=50} % see-through'], ['lo_material', 'looks', S, 'turn me into {M:mat}'], ['lo_solid', 'looks', S, 'make me {S:solid}'], ['lo_label', 'looks', S, 'write {TEXT="Hello!"} above me'],
   ['pl_kill', 'player', S, 'K.O. the player 💀'], ['pl_damage', 'player', S, 'hurt player by {N=25}'], ['pl_heal', 'player', S, 'heal player by {N=25}'], ['pl_launch', 'player', S, 'launch player up {N=100} 🚀'], ['pl_tp', 'player', S, 'teleport player to {TARGET:parts}'], ['pl_checkpoint', 'player', S, 'make me the player\'s checkpoint 🚩'], ['pl_speed', 'player', S, 'set player speed to {N=30}'], ['pl_jump', 'player', S, 'set player jump to {N=80}'], ['pl_say', 'player', S, 'player says {TEXT="Hi!"}'], ['pl_name', 'player', R, 'player name'], ['pl_health', 'player', R, 'player health'],
   ['ui_text', 'screen', S, 'show text {TEXT="Hello!"} at {AT:at} of screen'], ['ui_big', 'screen', S, 'show BIG text {TEXT="WOW!"} for {SECS=2} seconds'], ['ui_clear', 'screen', S, 'clear screen text'], ['ui_win', 'screen', S, 'player WINS! 🏆'],
+  ['gu_click', 'screen', H, 'when button {G:button} clicked'], ['gu_text', 'screen', S, 'set {G:gui} text to {TEXT="Hello!"}'], ['gu_show', 'screen', S, 'show {G:gui}'], ['gu_hide', 'screen', S, 'hide {G:gui}'], ['gu_bar', 'screen', S, 'fill bar {G:bar} to {N=50} %'], ['gu_color', 'screen', S, 'set {G:gui} color to {COLOR#}'], ['gu_move', 'screen', S, 'move {G:gui} to across {X=50} % down {Y=50} %'],
   ['so_play', 'sound', S, 'play sound {S:sound}'],
   ['co_wait', 'control', S, 'wait {SECS=1} seconds'], ['co_repeat', 'control', S, 'repeat {N=10} times{DO:}'], ['co_forever', 'control', E, 'forever{DO:}'], ['co_if', 'control', S, 'if {?IF} then{DO:}'], ['co_ifelse', 'control', S, 'if {?IF} then{DO:}else{ELSE:}'], ['co_waituntil', 'control', S, 'wait until {?IF}'], ['co_until', 'control', S, 'repeat until {?IF}{DO:}'], ['co_stop', 'control', E, 'stop this script'], ['ev_clone', 'control', H, 'when I start as a copy'], ['co_clone', 'control', S, 'make a copy of me'], ['co_delete', 'control', E, 'delete me'],
   ['se_touching', 'sensing', Q, 'a player is touching me?'], ['se_key', 'sensing', Q, '{KEY:key} key is down?'], ['se_dist', 'sensing', R, 'distance to nearest player'], ['se_timer', 'sensing', R, 'seconds since start'], ['se_count', 'sensing', R, 'number of players'],
-  ['op_math', 'ops', R, '{A=1} {OP:op} {B=1}'], ['op_random', 'ops', R, 'random {A=1} to {B=10}'], ['op_cmp', 'ops', Q, '{A=1} {OP:cmp} {B=1}'], ['op_and', 'ops', Q, '{?A} and {?B}'], ['op_or', 'ops', Q, '{?A} or {?B}'], ['op_not', 'ops', Q, 'not {?A}'], ['op_join', 'ops', R, 'join {A="hello! my name is "} {B="Bob"}'], ['op_round', 'ops', R, 'round {A=1.5}'],
+  ['op_math', 'ops', R, '{A=1} {OP:op} {B=1}'], ['op_random', 'ops', R, 'random {A=1} to {B=10}'], ['op_cmp', 'ops', Q, '{A=1} {OP:cmp} {B=1}'], ['op_and', 'ops', Q, '{?A} and {?B}'], ['op_or', 'ops', Q, '{?A} or {?B}'], ['op_not', 'ops', Q, 'not {?A}'], ['op_bool', 'ops', Q, '{B:bool}'], ['op_join', 'ops', R, 'join {A="hello! my name is "} {B="Bob"}'], ['op_round', 'ops', R, 'round {A=1.5}'],
   ['va_set', 'vars', S, 'set {VAR:vars} to {V=0}'], ['va_change', 'vars', S, 'change {VAR:vars} by {V=1}'], ['va_get', 'vars', R, '{VAR:vars}'], ['st_set', 'vars', S, 'set player\'s {VAR:stats} to {V=0}'], ['st_change', 'vars', S, 'change player\'s {VAR:stats} by {V=1}'], ['st_get', 'vars', R, 'player\'s {VAR:stats}'],
 ];
 const TOK = /\{([^}]+)\}/g, shadows = {};

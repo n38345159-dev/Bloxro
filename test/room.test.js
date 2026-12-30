@@ -7,6 +7,7 @@ import WebSocket from 'ws';
 import { Room, SUPPORTED, cleanGame } from '../shared/room.js';
 import { TEMPLATES, B, script } from '../shared/templates.js';
 import { filterText } from '../server/filter.js';
+import { stale } from '../scripts/site.js';
 import { startServer } from '../server/index.js';
 
 const N = n => ({ block: { type: 'num', fields: { NUM: n } } });
@@ -16,8 +17,8 @@ const run = (r, s) => { for (let i = 0; i < s * 30; i++) r.tick(); };
 test('every starter game only uses blocks that exist, and runs', () => {
   for (const [id, t] of Object.entries(TEMPLATES)) {
     const g = t.make();
-    const types = JSON.stringify(g).match(/"type":"\w+"/g) || [];
-    for (const x of types) { const n = x.slice(8, -1); assert.ok(n.startsWith('ev_') || SUPPORTED.includes(n), `${id}: ${n}`); }
+    const types = JSON.stringify([g.script, ...g.parts.map(p => p.script)]).match(/"type":"\w+"/g) || [];
+    for (const x of types) { const n = x.slice(8, -1); assert.ok(n.startsWith('ev_') || n === 'gu_click' || SUPPORTED.includes(n), `${id}: ${n}`); }
     const { r } = make(g.parts, g); r.join('a', 'Al', {}); run(r, 5);
     assert.equal(r.players.size, 1);
   }
@@ -51,6 +52,9 @@ test('unanchored blocks fall and land', () => {
   const { r } = make([{ id: 'f', pos: [0, 0, 0], size: [10, 1, 10] }, { id: 'b', pos: [0, 20, 0], size: [2, 2, 2], anchored: false }]);
   run(r, 3); assert.ok(Math.abs(r.parts.get('b').pos[1] - 1.5) < 0.01);
 });
+test('the GitHub Pages copy is up to date (if not: npm run site)', () => {
+  assert.equal(stale().join(), '');
+});
 test('chat filter', () => {
   assert.equal(filterText('hello classic grapes'), 'hello classic grapes');
   assert.ok(filterText('sh1t').includes('#')); assert.ok(!filterText('call 555-123-4567').includes('555'));
@@ -62,6 +66,7 @@ test('server: publish, ownership, multiplayer, no file leaks', async () => {
   try {
     const post = await fetch(u + '/api/games', { method: 'POST', headers: h('a'), body: JSON.stringify({ author: 'Al', game: TEMPLATES.obby.make() }) }).then(r => r.json());
     assert.ok(post.id);
+    assert.match((await fetch(u + '/api/info').then(r => r.json())).version, /^\d+\.\d+\.\d+$/);
     assert.ok((await fetch(`${u}/api/games/${post.id}`, { headers: h('a') }).then(r => r.json())).game);
     assert.ok(!(await fetch(`${u}/api/games/${post.id}`, { headers: h('b') }).then(r => r.json())).game);
     assert.equal((await fetch(`${u}/api/games/${post.id}`, { method: 'DELETE', headers: h('b') })).status, 403);
@@ -78,7 +83,7 @@ test('server: publish, ownership, multiplayer, no file leaks', async () => {
 test('the .exe apps carry every library file the pages load', () => {
   const config = fs.readFileSync(new URL('../desktop/config.cjs', import.meta.url), 'utf8'), pub = new URL('../public/', import.meta.url);
   const pages = ['index.html', 'play.html', 'studio.html', 'css/base.css', 'js/studio.js'].map(f => fs.readFileSync(new URL(f, pub), 'utf8')).join('\n');
-  const real = u => u.replace('/vendor/', '').replace('field-colour/', '@blockly/field-colour/dist/').replace('fonts/', '@fontsource/');
-  const used = [...pages.matchAll(/\/vendor\/[\w./-]+\.(?:js|woff2)/g)].map(m => real(m[0])).concat([...pages.matchAll(/three\/addons\/([\w/]+\.js)/g)].map(m => 'three/examples/jsm/' + m[1]));
+  const real = u => u.replace('vendor/', '').replace('field-colour/', '@blockly/field-colour/dist/').replace('fonts/', '@fontsource/');
+  const used = [...pages.matchAll(/\bvendor\/[\w./-]+\.(?:js|woff2)/g)].map(m => real(m[0])).concat([...pages.matchAll(/three\/addons\/([\w/]+\.js)/g)].map(m => 'three/examples/jsm/' + m[1]));
   assert.ok(used.length > 7); for (const f of used) assert.ok(config.includes(`'${f}'`), f);
 });

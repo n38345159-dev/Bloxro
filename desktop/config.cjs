@@ -18,6 +18,8 @@ module.exports = (kind, name) => ({
     '!node_modules/{three,blockly,@blockly,@fontsource}{,/**}'],
   electronLanguages: ['en-US'],
   icon: `public/img/${kind === 'studio' ? 'studio' : 'icon'}-512.png`,
+  // where installed apps look for updates; writes player.yml / studio.yml next to the .exe
+  publish: [{ provider: 'generic', url: 'https://github.com/n38345159-dev/Bloxro/releases/latest/download/', channel: kind }],
   win: { target: [{ target: 'nsis', arch: ['x64'] }] },
   nsis: { oneClick: true, perMachine: false, createDesktopShortcut: 'always', shortcutName: name, artifactName: `Bloxro-${kind === 'studio' ? 'Studio' : 'Player'}-Setup.exe`, runAfterFinish: true, differentialPackage: false },
 });

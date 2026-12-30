@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { World, Buddy } from './world.js';
 import { Body } from './physics.js';
+import { drawGui } from './gui.js';
 import { play, volume } from './sound.js';
 
 const el = (tag, cls, parent, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; parent?.append(e); return e; };
@@ -26,7 +27,7 @@ export class GameClient {
   hud(onLeave) {
     const h = this.ui = el('div', 'hud', this.box);
     this.gui = Object.fromEntries(['top', 'middle', 'bottom'].map(k => [k, el('div', 'gui gui-' + k, h)]));
-    this.big = el('div', 'big', h); this.board = el('div', 'board', h);
+    this.screen = el('div', 'screen', h); this.gx = new Map(); this.big = el('div', 'big', h); this.board = el('div', 'board', h);
     const hp = el('div', 'hp', h); this.hpBar = el('i', '', hp); this.hpText = el('b', '', hp, '100');
     const bar = el('div', 'gamebar', h), btn = (t, label, f) => { const b = el('button', '', bar, t); b.title = label; b.setAttribute('aria-label', label); b.onclick = () => { f(b); b.blur(); }; return b; };
     if (onLeave) btn('✕ Leave', 'Leave game', onLeave);
@@ -37,6 +38,8 @@ export class GameClient {
     const f = el('form', '', this.chat); this.input = el('input', '', f); this.input.placeholder = 'Press / to chat'; this.input.maxLength = 120; this.input.setAttribute('aria-label', 'Chat');
     f.onsubmit = e => { e.preventDefault(); const text = this.input.value.trim(); if (text) this.net.send({ t: 'chat', text }); this.input.value = ''; this.input.blur(); };
     this.input.onkeydown = e => { e.stopPropagation(); if (e.key === 'Escape') this.input.blur(); }; this.input.onfocus = () => this.letGo();
+    h.append(this.screen); // the game's own buttons go above chat
+    if (this.box.clientHeight < 400) this.chat.classList.add('closed');
     if (matchMedia('(pointer: coarse)').matches) { this.touchUI(h); this.chat.classList.add('closed'); }
   }
   touchUI(h) {
@@ -91,7 +94,7 @@ export class GameClient {
     switch (m.t) {
       case 'welcome':
         this.id = m.id; this.statNames = m.statNames; this.settings = m.settings; this.power = { speed: m.settings.speed, jump: m.settings.jump }; this.body.gravity = 1.7 * m.settings.gravity;
-        this.world.setSky(m.settings.sky); for (const q of m.parts) this.world.add(q); for (const q of m.players) this.addPlayer(q); this.line('', 'WASD to move, Space to jump, drag to look around.'); break;
+        this.world.setSky(m.settings.sky); for (const g of m.gui) this.setGui(g); for (const q of m.parts) this.world.add(q); for (const q of m.players) this.addPlayer(q); this.line('', 'WASD to move, Space to jump, drag to look around.'); break;
       case 'join': this.addPlayer(m.p); this.line('', `${m.p.name} joined!`); break;
       case 'leave': if (p) { p.buddy.dispose(); this.players.delete(m.id); this.line('', `${p.name} left.`); this.drawBoard(); } break;
       case 'parts': for (const id of m.del) this.world.remove(id); for (const q of m.add) this.world.add(q); for (const id in m.u) this.world.update(id, m.u[id], true); break;
@@ -103,12 +106,17 @@ export class GameClient {
       case 'chat': if (!this.muted.has(m.id)) { this.line(m.name, m.text, m.id); p?.buddy.say(m.text); } break;
       case 'say': if (!this.muted.has(m.id)) p?.buddy.say(m.text); break;
       case 'gui': for (const k in this.gui) if (m.at === k || m.at === 'all') { this.gui[k].textContent = m.text; } break;
+      case 'gx': if (this.gx.has(m.id)) this.setGui({ id: m.id, ...m.f }); break;
       case 'big': this.showBig(m.text, m.secs); break;
       case 'win': this.showBig(m.id === this.id ? 'YOU WIN!' : `${m.name} wins!`, 3.5); this.confetti(); break;
       case 'launch': this.body.vel.y = m.n; this.body.grounded = false; this.body.ground = null; this.air = 0.1; break;
       case 'power': Object.assign(this.power, m.speed !== undefined ? { speed: m.speed } : { jump: m.jump }); break;
       case 'sound': play(m.s); break;
     }
+  }
+  setGui(g) {
+    let q = this.gx.get(g.id); if (!q) { q = { g, e: el(g.type === 'button' ? 'button' : 'div', '', this.screen) }; this.gx.set(g.id, q); if (g.type === 'button') q.e.onclick = () => { this.net.send({ t: 'guiclick', id: g.id }); q.e.blur(); }; }
+    Object.assign(q.g, g); drawGui(q.e, q.g);
   }
   showBig(text, secs) { this.big.textContent = text; this.big.classList.remove('show'); void this.big.offsetWidth; this.big.classList.add('show'); clearTimeout(this.bigT); this.bigT = setTimeout(() => this.big.classList.remove('show'), secs * 1000); }
   confetti() { if (matchMedia('(prefers-reduced-motion: reduce)').matches) return; for (let i = 0; i < 70; i++) { const c = el('i', 'confetti', this.ui); c.style.cssText = `left:${Math.random() * 100}%;background:hsl(${Math.random() * 360} 90% 60%);animation-delay:${Math.random()}s;animation-duration:${2 + Math.random() * 2}s`; c.onanimationend = () => c.remove(); } }

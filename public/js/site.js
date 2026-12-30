@@ -1,14 +1,14 @@
 import * as THREE from 'three';
 import { Buddy } from './world.js';
-import { HATS, FACES } from '/shared/room.js';
-import { api, getName, setName, getAvatar, setAvatar, toast } from './me.js';
+import { HATS, FACES } from '../shared/room.js';
+import { STATIC, api, getName, setName, getAvatar, setAvatar, toast } from './me.js';
 const $ = i => document.getElementById(i), el = (t, c, p, x) => { const e = document.createElement(t); if (c) e.className = c; if (x !== undefined) e.textContent = x; p?.append(e); return e; };
 let games = [];
 function draw() {
   const q = $('search').value.toLowerCase(), list = games.filter(g => (g.name + ' ' + g.author).toLowerCase().includes(q)); $('games').replaceChildren();
   if (!list.length) el('p', '', $('games'), q ? 'No games found. Maybe YOU should make it!' : 'No games yet.');
   for (const g of list) {
-    const c = el('article', 'card', $('games')), url = '/play?id=' + encodeURIComponent(g.id), a = el('a', 'pic', c); a.href = url; a.tabIndex = -1; const im = el('img', '', a); im.src = g.thumb; im.alt = ''; im.loading = 'lazy'; if (g.online) el('span', 'live', a, `${g.online} playing`);
+    const c = el('article', 'card', $('games')), url = 'play.html?id=' + encodeURIComponent(g.id), a = el('a', 'pic', c); a.href = url; a.tabIndex = -1; const im = el('img', '', a); im.src = g.thumb; im.alt = ''; im.loading = 'lazy'; if (g.online) el('span', 'live', a, `${g.online} playing`);
     const i = el('div', 'info', c); el('h3', '', i, g.name); el('small', '', i, `by ${g.author} · ${g.visits} visit${g.visits === 1 ? '' : 's'}`);
     const r = el('div', 'row', i), go = el('a', 'btn go', r, '▶ Play'); go.href = url; go.setAttribute('aria-label', 'Play ' + g.name);
     const like = el('button', g.liked ? 'liked' : '', r, `${g.liked ? '❤️' : '🤍'} ${g.likes}`); like.setAttribute('aria-label', 'Like ' + g.name); like.onclick = async () => { try { Object.assign(g, await api(`games/${g.id}/like`, 'POST')); draw(); } catch (e) { toast(e.message); } };
@@ -18,7 +18,7 @@ function draw() {
 async function load() {
   try { games = await api('games'); } catch (e) { return toast(e.message); }
   games.sort((a, b) => b.online - a.online || b.likes - a.likes || b.visits - a.visits || b.updated - a.updated); draw();
-  const h = games[0]; if (h) { $('hero').style.backgroundImage = `url("${h.thumb}")`; $('heroName').textContent = h.name; $('heroDesc').textContent = h.desc || 'Jump in and play!'; $('heroGo').href = '/play?id=' + h.id; }
+  const h = games[0]; if (h) { $('hero').style.backgroundImage = `url("${h.thumb}")`; $('heroName').textContent = h.name; $('heroDesc').textContent = h.desc || 'Jump in and play!'; $('heroGo').href = 'play.html?id=' + h.id; }
 }
 $('search').oninput = draw; load(); setInterval(() => { if (!document.hidden && !$('search').value) load(); }, 15000);
 
@@ -36,4 +36,5 @@ const who = () => { $('who').textContent = '👋 ' + getName(); }; who(); $('who
 
 // ---- downloads and friends ----
 const app = window.bloxroApp; if (app) { document.querySelectorAll('.web').forEach(e => { e.hidden = true; }); $('joinForm').hidden = false; $('joinForm').onsubmit = async e => { e.preventDefault(); const r = await app.join($('addr').value); if (r) toast(r); }; $('home').onclick = () => app.join(''); }
-api('info').then(i => { $('dlPlayer').href = i.downloads.player; $('dlStudio').href = i.downloads.studio; const here = !/^(localhost|127\.)/.test(location.hostname); for (const u of here ? [location.origin] : i.lan) el('code', '', $('lan'), u); if (!$('lan').children.length) $('lan').textContent = 'Connect to wifi first, then your address shows up here.'; }).catch(() => {});
+if (STATIC) { $('solo').hidden = false; document.querySelector('.online').hidden = $('lan').hidden = true; }
+api('info').then(i => { $('ver').textContent = 'v' + i.version; $('dlPlayer').href = i.downloads.player; $('dlStudio').href = i.downloads.studio; const here = !/^(localhost|127\.)/.test(location.hostname); for (const u of here ? [location.origin] : i.lan) el('code', '', $('lan'), u); if (!$('lan').children.length) $('lan').textContent = 'Connect to wifi first, then your address shows up here.'; }).catch(() => {});
