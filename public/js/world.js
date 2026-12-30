@@ -13,7 +13,12 @@ function texture(kind) {
   if (kind === 'wood') { for (let i = 0; i < 4; i++) { g.fillStyle = `rgba(60,25,0,${0.05 + rnd() * 0.12})`; g.fillRect(0, i * 32, 128, 32); g.fillStyle = 'rgba(40,15,0,.35)'; g.fillRect(0, i * 32, 128, 2); } for (let i = 0; i < 26; i++) { g.fillStyle = 'rgba(60,25,0,.12)'; g.fillRect(rnd() * 128, rnd() * 128, 20 + rnd() * 40, 1.5); } }
   if (kind === 'brick') { g.fillStyle = '#d9d2cc'; g.fillRect(0, 0, 128, 128); for (let y = 0; y < 4; y++) for (let x = -1; x < 3; x++) { const v = 225 + rnd() * 30 | 0; g.fillStyle = `rgb(${v},${v},${v})`; g.fillRect(x * 64 + (y % 2) * 32 + 2, y * 32 + 2, 60, 28); } g.globalCompositeOperation = 'multiply'; g.strokeStyle = 'rgba(0,0,0,.25)'; for (let y = 0; y < 4; y++) { g.beginPath(); g.moveTo(0, y * 32); g.lineTo(128, y * 32); g.stroke(); } }
   if (kind === 'ice') for (let i = 0; i < 14; i++) { g.strokeStyle = 'rgba(80,160,255,.28)'; g.beginPath(); g.moveTo(rnd() * 128, rnd() * 128); g.lineTo(rnd() * 128, rnd() * 128); g.stroke(); }
-  if (kind === 'spawn') { g.strokeStyle = '#ffb800'; g.lineWidth = 10; g.strokeRect(8, 8, 112, 112); g.fillStyle = '#2f80ff'; g.translate(64, 64); for (let i = 0; i < 8; i++) { g.rotate(Math.PI / 4); g.beginPath(); g.moveTo(0, -42); g.lineTo(9, -14); g.lineTo(-9, -14); g.fill(); } }
+  if (kind === 'spawn') { // a big smiley face
+    g.fillStyle = '#ffd23f'; g.fillRect(0, 0, 128, 128); g.strokeStyle = '#ff7a3d'; g.lineWidth = 12; g.strokeRect(6, 6, 116, 116);
+    g.fillStyle = g.strokeStyle = '#1d1b3a'; g.lineWidth = 9; g.lineCap = 'round';
+    for (const x of [46, 82]) { g.beginPath(); g.ellipse(x, 50, 7, 12, 0, 0, 7); g.fill(); }
+    g.beginPath(); g.arc(64, 66, 28, 0.35, 2.79); g.stroke();
+  }
   const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
   return (texCache[kind] = t);
 }
