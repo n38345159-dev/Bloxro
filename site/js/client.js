@@ -38,6 +38,8 @@ export class GameClient {
     const f = el('form', '', this.chat); this.input = el('input', '', f); this.input.placeholder = 'Press / to chat'; this.input.maxLength = 120; this.input.setAttribute('aria-label', 'Chat');
     f.onsubmit = e => { e.preventDefault(); const text = this.input.value.trim(); if (text) this.net.send({ t: 'chat', text }); this.input.value = ''; this.input.blur(); };
     this.input.onkeydown = e => { e.stopPropagation(); if (e.key === 'Escape') this.input.blur(); }; this.input.onfocus = () => this.letGo();
+    h.append(this.screen); // the game's own buttons go above chat
+    if (this.box.clientHeight < 400) this.chat.classList.add('closed');
     if (matchMedia('(pointer: coarse)').matches) { this.touchUI(h); this.chat.classList.add('closed'); }
   }
   touchUI(h) {

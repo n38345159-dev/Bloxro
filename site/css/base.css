@@ -43,3 +43,4 @@ button, .btn, select, .card a { touch-action: manipulation; }
 .screen { position: absolute; inset: 0; container-type: size; }
 .gx { position: absolute; display: flex; align-items: center; justify-content: center; text-align: center; font-family: Nunito, sans-serif; font-weight: 900; line-height: 1.15; overflow: hidden; white-space: pre-wrap; padding: 0; margin: 0; border-radius: 10px; background: none; box-shadow: none; } .gx i { display: none; } .gx span { position: relative; }
 .gx-text { text-shadow: 0 2px 0 #1d1b3a, 0 0 6px #1d1b3a; overflow: visible; } .gx-box, .gx-button { background: var(--c); } .gx-button { box-shadow: inset 0 -4px 0 #0003; } .hud .gx-button:active { box-shadow: none; } .gx-bar { background: #1d1b3ab8; } .gx-bar i { display: block; position: absolute; left: 0; top: 0; bottom: 0; background: var(--c); transition: width .2s; }
+.gamebar { z-index: 2; } .big { z-index: 1; } /* a game can never cover Leave and Reset */
