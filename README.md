@@ -1,1 +1,54 @@
 # Bloxro
+
+A 3D block game platform: play games with friends, and make your own with **drag-and-drop code blocks** (Scratch style, no typing code).
+
+![Website](docs/site.png)
+
+| Bloxro Studio: snap code together | Multiplayer |
+|---|---|
+| ![Studio](docs/studio.png) | ![Multiplayer](docs/multiplayer.png) |
+
+## What's in the box
+
+| Thing | What it does |
+|---|---|
+| **Bloxro Player** (`Bloxro-Player-Setup.exe`) | The game app. Pick a game, press Play. |
+| **Bloxro Studio** (`Bloxro-Studio-Setup.exe`) | Separate app for making games. Build in 3D, snap code blocks, press Play to test, Publish. |
+| **Website** | Same thing in a browser. Works on phones too (add it to your home screen and it acts like an app). |
+
+Windows may say "Windows protected your PC" because the apps aren't signed (that costs money). Click **More info > Run anyway**.
+
+## Make a game in 1 minute
+
+1. Open Studio. Click **Block** to add a block, and drag the arrows to move it.
+2. Click **Code this block**.
+3. Drag out `when a player touches me`, then snap `launch player up 100` under it.
+4. Press **Play**, then jump on your block. Boing!
+5. Press **Publish** and it shows up in the Player.
+
+To say hello with the player's name: `when a player joins` → `show text (join "hello! my name is " (player name)) at top of screen`
+
+## Play with friends
+
+- **Same wifi:** the Player shows an address under *Friends*. They open it in a browser, or type it into *Join a friend's server*. If Windows asks about the firewall, allow private networks. Your app has to stay open.
+- **Whole internet:** put the server on a host. There is a `Dockerfile`, so any Docker host works. Keep the `/data` folder on a permanent disk or published games disappear on restart.
+
+Before you invite strangers: the chat filter is small and there is no moderator or report button. It's meant for you and your friends.
+
+## For people who like terminals
+
+```
+npm install
+npm start            # website at http://localhost:3000
+npm test
+npm run app:player   # or app:studio
+npm run build        # both .exe installers, in dist/
+```
+
+- `shared/room.js`: the game brain. Runs the drag-and-drop scripts, on the server and in Studio's Play button
+- `shared/templates.js`: the starter games
+- `public/js/blocks.js`: the list of code blocks (one line each). A new block also needs its action in `room.js`
+- `server/`: website, saved games, multiplayer
+- `desktop/`: the two Windows apps
+
+Bloxro is its own fan-made project. It is not made by or connected to Roblox or Scratch.

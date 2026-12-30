@@ -1,0 +1,30 @@
+# Tests every push. When code lands on main, builds both .exe files and puts
+# them on the Releases page, which is where the website's download buttons go.
+name: Build Bloxro
+on:
+  push:
+  workflow_dispatch:
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    permissions: { contents: read }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm test
+  windows:
+    needs: test
+    if: github.ref == 'refs/heads/main'
+    runs-on: windows-latest
+    permissions: { contents: write }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run build
+      - shell: bash
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: gh release create "v1.0.${{ github.run_number }}" dist/player/Bloxro-Player-Setup.exe dist/studio/Bloxro-Studio-Setup.exe --target "$GITHUB_SHA" --title "Bloxro 1.0.${{ github.run_number }}" --notes "Download Player to play. Download Studio to make games."

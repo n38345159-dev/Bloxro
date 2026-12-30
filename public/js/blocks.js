@@ -1,0 +1,67 @@
+// All the drag-and-drop code blocks. Each line is: type, category, kind, words.
+// {N=5} number, {T="hi"} text, {?A} true/false slot, {DO:} slot for blocks, {K:list} dropdown.
+import { SOUNDS } from './sound.js';
+import { MATERIALS } from '/shared/room.js';
+const Blockly = window.Blockly;
+export const env = { vars: () => [], stats: () => [], parts: () => [] };
+const CATS = { events: ['Events', '#FFBF00'], motion: ['Motion', '#4C97FF'], looks: ['Looks', '#9966FF'], player: ['Player', '#FF5C77'], screen: ['Screen', '#12B5A6'], sound: ['Sound', '#CF63CF'], control: ['Control', '#FFAB19'], sensing: ['Sensing', '#5CB1D6'], ops: ['Math', '#59C059'], vars: ['Variables', '#FF8C1A'] };
+const same = l => l.map(x => [x, x]);
+const LISTS = {
+  dir: [['up ⬆', 'up'], ['down ⬇', 'down'], ['left ⬅', 'left'], ['right ➡', 'right'], ['forward', 'forward'], ['back', 'back']],
+  axis: [['around ↻', 'y'], ['flip', 'x'], ['roll', 'z']], xyz: [['height (y)', 'y'], ['left/right (x)', 'x'], ['forward/back (z)', 'z']],
+  key: [['space', 'space'], ['any key', 'any'], ...same('efqrxzcvtgbnhjklmuiopywasd1234567890'.split('')), ['up arrow', 'up'], ['down arrow', 'down'], ['left arrow', 'left'], ['right arrow', 'right']],
+  mat: same(MATERIALS), solid: [['solid', 'solid'], ['ghost (walk through)', 'ghost']], at: same(['top', 'middle', 'bottom']), sound: same(SOUNDS), op: [['+', '+'], ['-', '-'], ['×', '*'], ['÷', '/'], ['remainder ÷', 'mod']], cmp: same(['=', '<', '>']),
+  vars: () => orNone(env.vars()), stats: () => orNone(env.stats()), parts: () => [['this block', 'me'], ...env.parts()],
+};
+const orNone = l => (l.length ? same(l) : [['(make one first!)', '']]);
+const H = 'hat', S = 'do', R = 'say', Q = 'ask', E = 'end';
+export const DEFS = [
+  ['ev_start', 'events', H, 'when game starts 🏁'], ['ev_touch', 'events', H, 'when a player touches me'], ['ev_click', 'events', H, 'when I get clicked'], ['ev_key', 'events', H, 'when {KEY:key} key pressed'], ['ev_join', 'events', H, 'when a player joins'], ['ev_died', 'events', H, 'when a player dies'], ['ev_msg', 'events', H, 'when I hear {MSG=~go!}'], ['ev_broadcast', 'events', S, 'shout {MSG=~go!}'],
+  ['mo_move', 'motion', S, 'move {DIR:dir} {N=2}'], ['mo_glide', 'motion', S, 'glide {DIR:dir} {N=10} in {SECS=2} seconds'], ['mo_spin', 'motion', S, 'turn {AXIS:axis} {N=15} degrees'], ['mo_chase', 'motion', S, 'chase nearest player at speed {N=10}'], ['mo_goto', 'motion', S, 'go to x {X=0} y {Y=5} z {Z=0}'], ['mo_home', 'motion', S, 'go back to where I started'], ['mo_pos', 'motion', R, 'my {AXIS:xyz}'],
+  ['lo_color', 'looks', S, 'set my color to {COLOR#}'], ['lo_randcolor', 'looks', S, 'random color!'], ['lo_hide', 'looks', S, 'hide'], ['lo_show', 'looks', S, 'show'], ['lo_size', 'looks', S, 'set my size to {N=150} %'], ['lo_opacity', 'looks', S, 'make me {N=50} % see-through'], ['lo_material', 'looks', S, 'turn me into {M:mat}'], ['lo_solid', 'looks', S, 'make me {S:solid}'], ['lo_label', 'looks', S, 'write {TEXT="Hello!"} above me'],
+  ['pl_kill', 'player', S, 'K.O. the player 💀'], ['pl_damage', 'player', S, 'hurt player by {N=25}'], ['pl_heal', 'player', S, 'heal player by {N=25}'], ['pl_launch', 'player', S, 'launch player up {N=100} 🚀'], ['pl_tp', 'player', S, 'teleport player to {TARGET:parts}'], ['pl_checkpoint', 'player', S, 'make me the player\'s checkpoint 🚩'], ['pl_speed', 'player', S, 'set player speed to {N=30}'], ['pl_jump', 'player', S, 'set player jump to {N=80}'], ['pl_say', 'player', S, 'player says {TEXT="Hi!"}'], ['pl_name', 'player', R, 'player name'], ['pl_health', 'player', R, 'player health'],
+  ['ui_text', 'screen', S, 'show text {TEXT="Hello!"} at {AT:at} of screen'], ['ui_big', 'screen', S, 'show BIG text {TEXT="WOW!"} for {SECS=2} seconds'], ['ui_clear', 'screen', S, 'clear screen text'], ['ui_win', 'screen', S, 'player WINS! 🏆'],
+  ['so_play', 'sound', S, 'play sound {S:sound}'],
+  ['co_wait', 'control', S, 'wait {SECS=1} seconds'], ['co_repeat', 'control', S, 'repeat {N=10} times{DO:}'], ['co_forever', 'control', E, 'forever{DO:}'], ['co_if', 'control', S, 'if {?IF} then{DO:}'], ['co_ifelse', 'control', S, 'if {?IF} then{DO:}else{ELSE:}'], ['co_waituntil', 'control', S, 'wait until {?IF}'], ['co_until', 'control', S, 'repeat until {?IF}{DO:}'], ['co_stop', 'control', E, 'stop this script'], ['ev_clone', 'control', H, 'when I start as a copy'], ['co_clone', 'control', S, 'make a copy of me'], ['co_delete', 'control', E, 'delete me'],
+  ['se_touching', 'sensing', Q, 'a player is touching me?'], ['se_key', 'sensing', Q, '{KEY:key} key is down?'], ['se_dist', 'sensing', R, 'distance to nearest player'], ['se_timer', 'sensing', R, 'seconds since start'], ['se_count', 'sensing', R, 'number of players'],
+  ['op_math', 'ops', R, '{A=1} {OP:op} {B=1}'], ['op_random', 'ops', R, 'random {A=1} to {B=10}'], ['op_cmp', 'ops', Q, '{A=1} {OP:cmp} {B=1}'], ['op_and', 'ops', Q, '{?A} and {?B}'], ['op_or', 'ops', Q, '{?A} or {?B}'], ['op_not', 'ops', Q, 'not {?A}'], ['op_join', 'ops', R, 'join {A="hello! my name is "} {B="Bob"}'], ['op_round', 'ops', R, 'round {A=1.5}'],
+  ['va_set', 'vars', S, 'set {VAR:vars} to {V=0}'], ['va_change', 'vars', S, 'change {VAR:vars} by {V=1}'], ['va_get', 'vars', R, '{VAR:vars}'], ['st_set', 'vars', S, 'set player\'s {VAR:stats} to {V=0}'], ['st_change', 'vars', S, 'change player\'s {VAR:stats} by {V=1}'], ['st_get', 'vars', R, 'player\'s {VAR:stats}'],
+];
+const TOK = /\{([^}]+)\}/g, shadows = {};
+function lay(block, words, type) {
+  let pre = [], at = 0; const flush = (input) => { for (const f of pre) input.appendField(...f); pre = []; return input; };
+  const say = s => { if (s.trim()) pre.push([s.trim()]); };
+  for (const m of words.matchAll(TOK)) {
+    say(words.slice(at, m.index)); at = m.index + m[0].length; const t = m[1]; let q;
+    if (t.endsWith('#')) pre.push([new (window.FieldColour)('#ff4757'), t.slice(0, -1)]);
+    else if (t[0] === '?') flush(block.appendValueInput(t.slice(1))).setCheck('Boolean');
+    else if (t.endsWith(':')) { if (pre.length) flush(block.appendDummyInput()); block.appendStatementInput(t.slice(0, -1)); }
+    else if ((q = t.match(/^(\w+):(\w+)$/))) pre.push([new Blockly.FieldDropdown(LISTS[q[2]]), q[1]]);
+    else if ((q = t.match(/^(\w+)=~(.*)$/))) pre.push([new Blockly.FieldTextInput(q[2]), q[1]]);
+    else if ((q = t.match(/^(\w+)="(.*)"$/))) { flush(block.appendValueInput(q[1])); (shadows[type] ||= {})[q[1]] = { shadow: { type: 'txt', fields: { TEXT: q[2] } } }; }
+    else if ((q = t.match(/^(\w+)=(.*)$/))) { flush(block.appendValueInput(q[1])); (shadows[type] ||= {})[q[1]] = { shadow: { type: 'num', fields: { NUM: +q[2] } } }; }
+  }
+  say(words.slice(at)); if (pre.length) flush(block.appendDummyInput());
+}
+export function setup() {
+  for (const [type, cat, kind, words] of DEFS) Blockly.Blocks[type] = { init() {
+    lay(this, words, type); this.setInputsInline(true); this.setStyle(kind === H ? cat + '_hat' : cat);
+    if (kind === R) this.setOutput(true, 'Value'); else if (kind === Q) this.setOutput(true, 'Boolean'); else { if (kind !== H) this.setPreviousStatement(true); if (kind !== E) this.setNextStatement(true); }
+  } };
+  Blockly.Blocks.num = { init() { this.appendDummyInput().appendField(new Blockly.FieldNumber(0), 'NUM'); this.setOutput(true, 'Value'); this.setStyle('ops'); } };
+  Blockly.Blocks.txt = { init() { this.appendDummyInput().appendField(new Blockly.FieldTextInput(''), 'TEXT'); this.setOutput(true, 'Value'); this.setStyle('ops'); } };
+  const probe = new Blockly.Workspace(); for (const d of DEFS) probe.newBlock(d[0]); probe.dispose(); // fills in the default bubbles
+}
+const item = type => ({ kind: 'block', type, inputs: shadows[type] });
+export const toolbox = () => ({ kind: 'categoryToolbox', contents: Object.entries(CATS).map(([id, [name, colour]]) => ({ kind: 'category', name, categorystyle: id, ...(id === 'vars' ? { custom: 'BLX_VARS' } : { contents: DEFS.filter(d => d[1] === id).map(d => item(d[0])) }) })) });
+export const varFlyout = () => {
+  const pick = p => DEFS.filter(d => d[0].startsWith(p)).map(d => item(d[0])), btn = (text, k) => ({ kind: 'button', text, callbackKey: k }), lab = text => ({ kind: 'label', text });
+  return [lab('Everyone shares these'), btn('Make a Variable', 'NEW_VAR'), ...(env.vars().length ? pick('va_') : []), lab('Each player has their own (shows on the leaderboard)'), btn('Make a Leaderboard Score', 'NEW_STAT'), ...(env.stats().length ? pick('st_') : [])];
+};
+const dark = (c, k = 0.8) => '#' + [1, 3, 5].map(i => Math.round(parseInt(c.substr(i, 2), 16) * k).toString(16).padStart(2, '0')).join('');
+export const theme = () => Blockly.Theme.defineTheme('bloxro', {
+  base: Blockly.Themes.Zelos, startHats: false, fontStyle: { family: 'Nunito, sans-serif', weight: '900', size: 12 },
+  blockStyles: Object.fromEntries(Object.entries(CATS).flatMap(([k, [, c]]) => { const s = { colourPrimary: c, colourSecondary: dark(c, 0.9), colourTertiary: dark(c) }; return [[k, s], [k + '_hat', { ...s, hat: 'cap' }]]; })),
+  categoryStyles: Object.fromEntries(Object.entries(CATS).map(([k, [, c]]) => [k, { colour: c }])),
+  componentStyles: { workspaceBackgroundColour: '#f7faff', toolboxBackgroundColour: '#ffffff', flyoutBackgroundColour: '#eef4fc', flyoutOpacity: 1, scrollbarColour: '#b9c6da' },
+});
