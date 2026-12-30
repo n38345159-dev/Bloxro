@@ -1,0 +1,31 @@
+{
+  "name": "bloxro",
+  "productName": "Bloxro",
+  "version": "1.0.0",
+  "description": "Bloxro - play and make 3D block games with drag-and-drop code",
+  "author": "Bloxro",
+  "license": "MIT",
+  "type": "module",
+  "main": "desktop/main.js",
+  "scripts": {
+    "start": "node server/index.js",
+    "test": "node --test test/room.test.js",
+    "app:player": "electron . --player",
+    "app:studio": "electron . --studio",
+    "build:player": "electron-builder --win --config desktop/player.config.cjs --publish never",
+    "build:studio": "electron-builder --win --config desktop/studio.config.cjs --publish never",
+    "build": "npm run build:player && npm run build:studio"
+  },
+  "dependencies": {
+    "@blockly/field-colour": "^13.5.1",
+    "@fontsource/lilita-one": "^6.0.0",
+    "@fontsource/nunito": "^6.0.2",
+    "blockly": "^13.5.1",
+    "three": "^0.188.0",
+    "ws": "^8.23.4"
+  },
+  "devDependencies": {
+    "electron": "^45.8.3",
+    "electron-builder": "^26.18.0"
+  }
+}
