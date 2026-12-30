@@ -24,6 +24,7 @@ const box = $('edit'), renderer = new THREE.WebGLRenderer({ antialias: true, pre
 renderer.setPixelRatio(Math.min(2, devicePixelRatio)); renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; box.append(renderer.domElement); camera.position.set(28, 26, 38);
 const world = new World(scene); world.editing = true; const grid = new THREE.GridHelper(400, 100, '#ffffff', '#ffffff'); grid.material.transparent = true; grid.material.opacity = 0.16; grid.position.y = 0.02; scene.add(grid);
 const orbit = new OrbitControls(camera, renderer.domElement); orbit.maxPolarAngle = 3; const giz = new TransformControls(camera, renderer.domElement); const gh = giz.getHelper(); scene.add(gh);
+if (matchMedia('(pointer: coarse)').matches) giz.setSize(1.5); // easier to grab with a finger
 const outline = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(1.01, 1.01, 1.01)), new THREE.LineBasicMaterial({ color: '#ffe14d', depthTest: false })); outline.visible = false; scene.add(outline);
 const snap = () => { giz.setTranslationSnap(snapOn ? 0.5 : null); giz.setRotationSnap(snapOn ? Math.PI / 12 : null); giz.setScaleSnap(null); }; snap();
 new ResizeObserver(() => { const w = box.clientWidth || 1, h = box.clientHeight || 1; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); }).observe(box);
@@ -88,14 +89,16 @@ function showProps() {
 // ---------- code blocks ----------
 env.vars = () => game?.vars || []; env.stats = () => game?.stats || []; env.parts = () => (game?.parts || []).map(p => [p.name, p.id]);
 setup(); await document.fonts.load('900 16px Nunito');
-const ws = Blockly.inject('blockly', { toolbox: toolbox(), theme: theme(), renderer: 'zelos', media: '/vendor/blockly/media/', trashcan: true, disable: false, comments: false, zoom: { controls: true, wheel: true, startScale: 0.75, minScale: 0.3, maxScale: 2 }, grid: { spacing: 40, length: 2, colour: '#ccd8e8' }, move: { scrollbars: true, drag: true, wheel: false } });
+const small = matchMedia('(max-width: 860px), (max-height: 520px)').matches;
+const ws = Blockly.inject('blockly', { toolbox: toolbox(), theme: theme(), renderer: 'zelos', media: '/vendor/blockly/media/', trashcan: true, disable: false, comments: false, zoom: { controls: !small, pinch: true, wheel: true, startScale: 0.75, minScale: 0.3, maxScale: 2 }, grid: { spacing: 40, length: 2, colour: '#ccd8e8' }, move: { scrollbars: true, drag: true, wheel: false } });
+$('codePick').onchange = e => select(e.target.value);
 ws.registerToolboxCategoryCallback('BLX_VARS', varFlyout);
 const ask = title => new Promise(ok => { const d = $('askDlg'); $('askT').textContent = title; $('askI').value = ''; d.returnValue = ''; d.showModal(); d.onclose = () => ok(d.returnValue === 'ok' ? $('askI').value.trim() : ''); });
 for (const [k, l, t] of [['NEW_VAR', 'vars', 'Name your variable'], ['NEW_STAT', 'stats', 'Name your score (like Coins)']]) ws.registerButtonCallback(k, async () => { const n = await ask(t); if (n && !game[l].includes(n)) { game[l].push(n); commit(); } setTimeout(() => { const tb = ws.getToolbox(); tb.clearSelection(); tb.setSelectedItem(tb.getToolboxItems().at(-1)); }, 60); });
 ws.addChangeListener(e => { if (loading || e.isUiEvent) return; const s = Blockly.serialization.workspaces.save(ws), code = s.blocks?.blocks?.length ? s : null, o = part() || game; if (JSON.stringify(o.script) === JSON.stringify(code)) return; const had = !!o.script; o.script = code; commit(); if (had !== !!code) showList(); });
 function showCode() {
   if (mode !== 'code') return; loading = true; Blockly.Events.disable();
-  try { ws.clear(); const o = part() || game; $('codeFor').textContent = `Code for: ${part() ? o.name : 'Whole Game'}`; if (o.script) Blockly.serialization.workspaces.load(o.script, ws); } catch (e) { console.error(e); toast('Some code blocks could not be loaded.'); } finally { Blockly.Events.enable(); ws.clearUndo(); loading = false; }
+  try { ws.clear(); const o = part() || game; $('codePick').replaceChildren(...[['🌍 Whole Game', 'game'], ...env.parts()].map(([n, v]) => new Option(n, v, false, v === sel))); if (o.script) Blockly.serialization.workspaces.load(o.script, ws); } catch (e) { console.error(e); toast('Some code blocks could not be loaded.'); } finally { Blockly.Events.enable(); ws.clearUndo(); loading = false; }
   Blockly.svgResize(ws); ws.scroll(30, 30);
 }
 function setMode(m) { mode = m; Blockly.hideChaff(); $('app').classList.toggle('code', m === 'code'); for (const b of $('tabs').children) b.setAttribute('aria-pressed', b.dataset.m === m); showCode(); showList(); }
@@ -114,12 +117,15 @@ $('undo').onclick = () => travel(past, future); $('redo').onclick = () => travel
 // ---------- play test ----------
 function start() {
   let client; const room = new Room(structuredClone(game), (id, m) => { const c = structuredClone(m); queueMicrotask(() => client.receive(c)); });
-  giz.detach(); $('test').hidden = false; $('view').classList.add('playing'); client = new GameClient($('test'), { send: m => room.message('me', m) }); room.join('me', getName(), getAvatar());
+  giz.detach(); document.body.classList.add('testing'); $('test').hidden = false; $('view').classList.add('playing'); client = new GameClient($('test'), { send: m => room.message('me', m) }); room.join('me', getName(), getAvatar());
   let last = performance.now(), acc = 0; const clock = setInterval(() => { const t = performance.now(); acc = Math.min(0.25, acc + (t - last) / 1000); last = t; while (acc > 1 / 30) { acc -= 1 / 30; room.tick(); } }, 16);
   test = { client, clock, room }; $('run').textContent = '■ Stop'; $('run').classList.add('on'); $('run').blur(); $('test').focus();
 }
-function stop() { if (!test) return; clearInterval(test.clock); test.client.destroy(); test = null; $('test').hidden = true; $('view').classList.remove('playing'); $('run').textContent = '▶ Play'; $('run').classList.remove('on'); select(sel); }
-$('run').onclick = () => (test ? stop() : start());
+function stop() { if (!test) return; clearInterval(test.clock); test.client.destroy(); test = null; document.body.classList.remove('testing'); $('test').hidden = true; $('view').classList.remove('playing'); $('run').textContent = '▶ Play'; $('run').classList.remove('on'); select(sel); }
+// Phones can swallow the click right after a block is dropped, so touch acts on finger-up.
+let touched = 0; const flip = () => (test ? stop() : start());
+$('run').onpointerup = e => { if (e.pointerType === 'touch') { touched = Date.now(); flip(); } };
+$('run').onclick = () => { if (Date.now() - touched > 700) flip(); };
 
 // ---------- toolbar + keys ----------
 const tool = t => { giz.setMode(t); giz.setSpace(t === 'translate' ? 'world' : 'local'); for (const b of $('modes').querySelectorAll('[data-t]')) b.setAttribute('aria-pressed', b.dataset.t === t); };

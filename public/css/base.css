@@ -38,3 +38,5 @@ dialog form, .stack { display: grid; gap: 14px; } dialog label, .stack label { d
 .pad { position: absolute; left: 24px; bottom: 36px; width: 124px; height: 124px; border-radius: 50%; background: #1d1b3a66; pointer-events: auto; touch-action: none; } .pad i { position: absolute; inset: 34px; border-radius: 50%; background: #fffc; pointer-events: none; }
 .jumpbtn { position: absolute; right: 28px; bottom: 44px; width: 92px; height: 92px; border-radius: 50%; font-size: 36px; background: #fffb; color: var(--ink); box-shadow: none; touch-action: none; }
 @container (max-width: 560px) { .board { top: 58px; } .chat { top: 58px; } }
+@media (pointer: coarse) { .game canvas { touch-action: none; } .pad { bottom: max(36px, env(safe-area-inset-bottom)); left: max(24px, env(safe-area-inset-left)); } .jumpbtn { right: max(28px, env(safe-area-inset-right)); } .game, .game * { -webkit-touch-callout: none; -webkit-user-select: none; } .chat input { -webkit-user-select: text; } }
+button, .btn, select, .card a { touch-action: manipulation; }

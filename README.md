@@ -35,6 +35,10 @@ To say hello with the player's name: `when a player joins` → `show text (join 
 
 Before you invite strangers: the chat filter is small and there is no moderator or report button. It's meant for you and your friends.
 
+## On phones and tablets
+
+The `.exe` apps are for Windows. On a phone, open the address shown under *Friends* in the phone's browser (same wifi, Bloxro open on the PC). Games have a joystick and jump button, and Studio works by touch at `/studio`. Use the browser's **Add to Home Screen** to get an app icon.
+
 ## For people who like terminals
 
 ```
