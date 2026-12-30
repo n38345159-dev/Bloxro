@@ -64,7 +64,7 @@ export function startServer({ port = 3000, dataDir = path.join(ROOT, 'data'), ho
   const meta = (g, key) => ({
     id: g.id, name: g.game.name, desc: g.game.desc, author: g.author, visits: g.visits, likes: g.likes.length, starter: !!g.starter,
     online: online(g.id), updated: g.updated, liked: !!key && g.likes.includes(hash(key)), mine: !!key && g.owner === hash(key),
-    thumb: g.starter ? `/img/${g.id}.jpg` : `/api/games/${g.id}/thumb.jpg?v=${g.updated}`,
+    thumb: g.starter ? `img/${g.id}.jpg` : `api/games/${g.id}/thumb.jpg?v=${g.updated}`,
   });
 
   // Simple "slow down" limit for saving/liking.
@@ -84,7 +84,7 @@ export function startServer({ port = 3000, dataDir = path.join(ROOT, 'data'), ho
     if (req.method !== 'GET' && tooFast(req.socket.remoteAddress)) return json(429, { error: 'Slow down a little! Try again in a minute.' });
     if (parts[0] === 'info') {
       const dl = {};
-      for (const [k, f] of Object.entries(DOWNLOADS)) dl[k] = fs.existsSync(path.join(ROOT, 'dist', k, f)) ? `/downloads/${k}/${f}` : RELEASES + f;
+      for (const [k, f] of Object.entries(DOWNLOADS)) dl[k] = fs.existsSync(path.join(ROOT, 'dist', k, f)) ? `downloads/${k}/${f}` : RELEASES + f;
       return json(200, { app: 'bloxro', version: VERSION, lan: lanUrls(server.address().port), downloads: dl });
     }
     if (parts[0] !== 'games') return json(404, { error: 'Not found' });

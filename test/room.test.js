@@ -7,6 +7,7 @@ import WebSocket from 'ws';
 import { Room, SUPPORTED, cleanGame } from '../shared/room.js';
 import { TEMPLATES, B, script } from '../shared/templates.js';
 import { filterText } from '../server/filter.js';
+import { stale } from '../scripts/site.js';
 import { startServer } from '../server/index.js';
 
 const N = n => ({ block: { type: 'num', fields: { NUM: n } } });
@@ -51,6 +52,9 @@ test('unanchored blocks fall and land', () => {
   const { r } = make([{ id: 'f', pos: [0, 0, 0], size: [10, 1, 10] }, { id: 'b', pos: [0, 20, 0], size: [2, 2, 2], anchored: false }]);
   run(r, 3); assert.ok(Math.abs(r.parts.get('b').pos[1] - 1.5) < 0.01);
 });
+test('the GitHub Pages copy is up to date (if not: npm run site)', () => {
+  assert.equal(stale().join(), '');
+});
 test('chat filter', () => {
   assert.equal(filterText('hello classic grapes'), 'hello classic grapes');
   assert.ok(filterText('sh1t').includes('#')); assert.ok(!filterText('call 555-123-4567').includes('555'));
@@ -79,7 +83,7 @@ test('server: publish, ownership, multiplayer, no file leaks', async () => {
 test('the .exe apps carry every library file the pages load', () => {
   const config = fs.readFileSync(new URL('../desktop/config.cjs', import.meta.url), 'utf8'), pub = new URL('../public/', import.meta.url);
   const pages = ['index.html', 'play.html', 'studio.html', 'css/base.css', 'js/studio.js'].map(f => fs.readFileSync(new URL(f, pub), 'utf8')).join('\n');
-  const real = u => u.replace('/vendor/', '').replace('field-colour/', '@blockly/field-colour/dist/').replace('fonts/', '@fontsource/');
-  const used = [...pages.matchAll(/\/vendor\/[\w./-]+\.(?:js|woff2)/g)].map(m => real(m[0])).concat([...pages.matchAll(/three\/addons\/([\w/]+\.js)/g)].map(m => 'three/examples/jsm/' + m[1]));
+  const real = u => u.replace('vendor/', '').replace('field-colour/', '@blockly/field-colour/dist/').replace('fonts/', '@fontsource/');
+  const used = [...pages.matchAll(/\bvendor\/[\w./-]+\.(?:js|woff2)/g)].map(m => real(m[0])).concat([...pages.matchAll(/three\/addons\/([\w/]+\.js)/g)].map(m => 'three/examples/jsm/' + m[1]));
   assert.ok(used.length > 7); for (const f of used) assert.ok(config.includes(`'${f}'`), f);
 });

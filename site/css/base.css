@@ -1,0 +1,42 @@
+@font-face { font-family: Lilita; src: url(../vendor/fonts/lilita-one/files/lilita-one-latin-400-normal.woff2); font-display: swap; }
+@font-face { font-family: Nunito; font-weight: 400 600; src: url(../vendor/fonts/nunito/files/nunito-latin-600-normal.woff2); font-display: swap; }
+@font-face { font-family: Nunito; font-weight: 700 900; src: url(../vendor/fonts/nunito/files/nunito-latin-900-normal.woff2); font-display: swap; }
+:root { --ink: #1d1b3a; --sky: #dcefff; --card: #fff; --line: #b9d3ee; --dim: #55587d; --red: #ff4757; --yel: #ffd23f; --grn: #18b663; --blu: #2f7bff; --pur: #7a4dff; }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; font: 600 16px/1.5 Nunito, system-ui, sans-serif; color: var(--ink); background: var(--sky); }
+h1, h2, h3, .logo { font-family: Lilita, system-ui, sans-serif; font-weight: 400; line-height: 1.1; margin: 0; text-wrap: balance; }
+a { color: inherit; }
+button, input, select, textarea { font: inherit; color: inherit; }
+button, .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; cursor: pointer; text-decoration: none; font-weight: 900; border: 0; border-radius: 10px; padding: 9px 16px; background: #fff; box-shadow: 0 4px 0 var(--line); transition: transform .06s, box-shadow .06s; white-space: nowrap; }
+button:hover, .btn:hover { filter: brightness(1.04); }
+button:active, .btn:active { transform: translateY(3px); box-shadow: 0 1px 0 var(--line); }
+button:disabled { opacity: .45; cursor: default; }
+.go { background: var(--grn); color: #fff; box-shadow: 0 4px 0 #0c7f43; } .go:active { box-shadow: 0 1px 0 #0c7f43; }
+.blue { background: var(--blu); color: #fff; box-shadow: 0 4px 0 #1a4fb5; } .blue:active { box-shadow: 0 1px 0 #1a4fb5; }
+.red { background: var(--red); color: #fff; box-shadow: 0 4px 0 #b3202e; }
+:focus-visible { outline: 3px solid var(--pur); outline-offset: 2px; }
+input, select, textarea { background: #fff; border: 2px solid var(--line); border-radius: 9px; padding: 7px 10px; min-width: 0; }
+input[type=color] { padding: 2px; height: 38px; width: 48px; cursor: pointer; } input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--grn); }
+.logo { font-size: 30px; text-decoration: none; color: var(--ink); display: flex; align-items: center; gap: 9px; } .logo img { width: 36px; height: 36px; }
+dialog { border: 0; border-radius: 18px; padding: 24px; width: min(480px, 94vw); color: var(--ink); box-shadow: 0 20px 60px #1d1b3a66; } dialog::backdrop { background: #1d1b3a99; }
+dialog form, .stack { display: grid; gap: 14px; } dialog label, .stack label { display: grid; gap: 4px; } .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+#toast { position: fixed; left: 50%; bottom: 24px; translate: -50% 0; background: var(--ink); color: #fff; padding: 12px 20px; border-radius: 12px; font-weight: 900; z-index: 999; max-width: 90vw; }
+@media (prefers-reduced-motion: reduce) { * { animation-duration: .01ms !important; transition: none !important; } }
+
+/* ---- in-game screen ---- */
+.game { position: relative; overflow: hidden; outline: none; user-select: none; } .game canvas { width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }
+.hud { position: absolute; inset: 0; pointer-events: none; color: #fff; font-weight: 900; container-type: inline-size; } .hud button, .hud input { pointer-events: auto; }
+.gui { position: absolute; left: 50%; translate: -50% 0; font-size: clamp(16px, 3cqw, 26px); text-shadow: 0 2px 0 #1d1b3a, 0 0 8px #1d1b3a; text-align: center; max-width: 60%; } .gui-top { top: 56px; } .gui-middle { top: 45%; } .gui-bottom { bottom: 64px; }
+.big { position: absolute; inset: 24% 0 auto; text-align: center; font: 400 clamp(26px, 7cqw, 68px)/1.05 Lilita, sans-serif; color: var(--yel); -webkit-text-stroke: 8px var(--ink); paint-order: stroke fill; opacity: 0; padding: 0 20px; } .big.show { opacity: 1; animation: pop .35s cubic-bezier(.2, 1.7, .5, 1); } @keyframes pop { from { transform: scale(.3); } }
+.board { position: absolute; top: 12px; right: 12px; background: #1d1b3ab8; border-radius: 10px; padding: 6px 4px; font-size: 14px; max-height: 45%; overflow: auto; pointer-events: auto; } .board td, .board th { padding: 2px 10px; text-align: right; font-variant-numeric: tabular-nums; } .board td:first-child, .board th:first-child { text-align: left; } .board th { color: #b9c4ff; font-size: 12px; } .board .me { color: var(--yel); }
+.gamebar { position: absolute; top: 12px; left: 12px; display: flex; gap: 6px; } .gamebar button { background: #1d1b3ab8; color: #fff; box-shadow: none; padding: 7px 11px; font-size: 14px; }
+.hp { position: absolute; bottom: 16px; left: 50%; translate: -50% 0; width: min(260px, 40%); height: 24px; background: #1d1b3ab8; border-radius: 12px; padding: 4px; } .hp i { display: block; height: 100%; width: 100%; background: var(--grn); border-radius: 8px; transition: width .2s; } .hp b { position: absolute; inset: 0; text-align: center; font-size: 14px; line-height: 24px; }
+.hud::after { content: ''; position: absolute; inset: 0; box-shadow: inset 0 0 90px #ff2036; opacity: 0; } .hud.ouch::after { animation: ouch .5s; } @keyframes ouch { from { opacity: 1; } }
+.chat { position: absolute; left: 12px; top: 60px; width: min(320px, 42%); font-size: 14px; } .chat.closed { display: none; } .log { max-height: 130px; overflow: hidden auto; pointer-events: auto; text-shadow: 0 1px 2px #000, 0 0 3px #000; line-height: 1.35; overflow-wrap: anywhere; } .log button { all: unset; cursor: pointer; color: #9fe0ff; margin-right: 6px; font-weight: 900; } .sys { color: #fff2b0; } .chat input { width: 100%; margin-top: 6px; background: #1d1b3a99; border: 0; color: #fff; } .chat input::placeholder { color: #fffc; }
+.confetti { position: absolute; top: -20px; width: 11px; height: 16px; animation: drop 3s linear both; } @keyframes drop { to { transform: translateY(110vh) rotate(900deg); } }
+.pad { position: absolute; left: 24px; bottom: 36px; width: 124px; height: 124px; border-radius: 50%; background: #1d1b3a66; pointer-events: auto; touch-action: none; } .pad i { position: absolute; inset: 34px; border-radius: 50%; background: #fffc; pointer-events: none; }
+.jumpbtn { position: absolute; right: 28px; bottom: 44px; width: 92px; height: 92px; border-radius: 50%; font-size: 36px; background: #fffb; color: var(--ink); box-shadow: none; touch-action: none; }
+@container (max-width: 560px) { .board { top: 58px; } .chat { top: 58px; } }
+@media (pointer: coarse) { .game canvas { touch-action: none; } .pad { bottom: max(36px, env(safe-area-inset-bottom)); left: max(24px, env(safe-area-inset-left)); } .jumpbtn { right: max(28px, env(safe-area-inset-right)); } .game, .game * { -webkit-touch-callout: none; -webkit-user-select: none; } .chat input { -webkit-user-select: text; } }
+button, .btn, select, .card a { touch-action: manipulation; }

@@ -1,7 +1,7 @@
 {
   "name": "bloxro",
   "productName": "Bloxro",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "Bloxro - play and make 3D block games with drag-and-drop code",
   "author": "Bloxro",
   "license": "MIT",
@@ -14,7 +14,8 @@
     "app:studio": "electron . --studio",
     "build:player": "electron-builder --win --config desktop/player.config.cjs --publish never",
     "build:studio": "electron-builder --win --config desktop/studio.config.cjs --publish never",
-    "build": "npm run build:player && npm run build:studio"
+    "build": "npm run build:player && npm run build:studio",
+    "site": "node scripts/site.js"
   },
   "dependencies": {
     "@blockly/field-colour": "^13.5.1",

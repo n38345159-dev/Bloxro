@@ -4,14 +4,14 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { TransformControls } from 'three/addons/controls/TransformControls.js';
 import { World } from './world.js';
 import { GameClient } from './client.js';
-import { Room, cleanGame, MATERIALS, SKIES, SHAPES } from '/shared/room.js';
-import { TEMPLATES, PREFABS } from '/shared/templates.js';
-import { api, getName, setName, getAvatar, toast } from './me.js';
+import { Room, cleanGame, MATERIALS, SKIES, SHAPES } from '../shared/room.js';
+import { TEMPLATES, PREFABS } from '../shared/templates.js';
+import { STATIC, api, getName, setName, getAvatar, toast } from './me.js';
 
 const Blockly = window.Blockly;
 // the colour picker plugin is built for <script> tags that provide require()
 const mod = { exports: {} };
-new Function('module', 'exports', 'require', await (await fetch('/vendor/field-colour/index.js')).text())(mod, mod.exports, () => Blockly);
+new Function('module', 'exports', 'require', await (await fetch('vendor/field-colour/index.js')).text())(mod, mod.exports, () => Blockly);
 window.FieldColour = mod.exports.FieldColour;
 const { env, setup, toolbox, varFlyout, theme } = await import('./blocks.js');
 
@@ -90,7 +90,7 @@ function showProps() {
 env.vars = () => game?.vars || []; env.stats = () => game?.stats || []; env.parts = () => (game?.parts || []).map(p => [p.name, p.id]);
 setup(); await document.fonts.load('900 16px Nunito');
 const small = matchMedia('(max-width: 860px), (max-height: 520px)').matches;
-const ws = Blockly.inject('blockly', { toolbox: toolbox(), theme: theme(), renderer: 'zelos', media: '/vendor/blockly/media/', trashcan: true, disable: false, comments: false, zoom: { controls: !small, pinch: true, wheel: true, startScale: 0.75, minScale: 0.3, maxScale: 2 }, grid: { spacing: 40, length: 2, colour: '#ccd8e8' }, move: { scrollbars: true, drag: true, wheel: false } });
+const ws = Blockly.inject('blockly', { toolbox: toolbox(), theme: theme(), renderer: 'zelos', media: 'vendor/blockly/media/', trashcan: true, disable: false, comments: false, zoom: { controls: !small, pinch: true, wheel: true, startScale: 0.75, minScale: 0.3, maxScale: 2 }, grid: { spacing: 40, length: 2, colour: '#ccd8e8' }, move: { scrollbars: true, drag: true, wheel: false } });
 $('codePick').onchange = e => select(e.target.value);
 ws.registerToolboxCategoryCallback('BLX_VARS', varFlyout);
 const ask = title => new Promise(ok => { const d = $('askDlg'); $('askT').textContent = title; $('askI').value = ''; d.returnValue = ''; d.showModal(); d.onclose = () => ok(d.returnValue === 'ok' ? $('askI').value.trim() : ''); });
@@ -146,11 +146,11 @@ $('open').onclick = () => {
 };
 $('saveFile').onclick = () => { const a = el('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(game)], { type: 'application/json' })); a.download = game.name.replace(/[^\w -]/g, '') + '.bloxro'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); };
 $('loadFile').onclick = () => $('file').click(); $('file').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; try { const g = JSON.parse(await f.text()); if (!Array.isArray(g.parts)) throw 0; openGame(g); $('openDlg').close(); } catch { toast("That file isn't a Bloxro game."); } };
-$('publish').onclick = () => { stop(); $('pubForm').hidden = false; $('pubDone').hidden = true; $('pubName').value = game.name; $('pubDesc').value = game.desc; $('pubBy').value = getName(); $('pubDlg').showModal(); };
+$('publish').onclick = () => { stop(); if (STATIC) $('pubWhere').textContent = 'It will show up in your Games list in this browser. To share it, use Games > Save to a file, or publish from the Bloxro Studio app.'; $('pubForm').hidden = false; $('pubDone').hidden = true; $('pubName').value = game.name; $('pubDesc').value = game.desc; $('pubBy').value = getName(); $('pubDlg').showModal(); };
 function picture() { gh.visible = grid.visible = outline.visible = false; const s = renderer.getSize(new THREE.Vector2()), pr = renderer.getPixelRatio(), a = camera.aspect; renderer.setPixelRatio(1); renderer.setSize(640, 360, false); camera.aspect = 16 / 9; camera.updateProjectionMatrix(); renderer.render(scene, camera); const u = cv.toDataURL('image/jpeg', 0.8); renderer.setPixelRatio(pr); renderer.setSize(s.x, s.y, false); camera.aspect = a; camera.updateProjectionMatrix(); gh.visible = grid.visible = true; return u; }
 $('pubForm').onsubmit = async e => {
   e.preventDefault(); const b = e.submitter; b.disabled = true; game.name = $('pubName').value; game.desc = $('pubDesc').value; setName($('pubBy').value.trim() || getName()); $('gname').value = game.name; commit();
-  try { const r = await api('games', 'POST', { id: project.published, author: getName(), game, thumb: picture() }); project.published = r.id; save(); const u = `${location.origin}/play?id=${r.id}`; $('link').href = u; $('link').textContent = u; $('pubForm').hidden = true; $('pubDone').hidden = false; } catch (err) { toast(err.message); } finally { b.disabled = false; }
+  try { const r = await api('games', 'POST', { id: project.published, author: getName(), game, thumb: picture() }); project.published = r.id; save(); const u = new URL('play.html?id=' + r.id, location.href).href; $('link').href = u; $('link').textContent = u; $('pubForm').hidden = true; $('pubDone').hidden = false; } catch (err) { toast(err.message); } finally { b.disabled = false; }
 };
 const last = store()[localStorage.getItem('bloxro.last')]; if (last) openGame(last.game, last); else openGame(TEMPLATES.baseplate.make());
 window.studio = { get game() { return game; }, get test() { return test; }, ws, select, setMode, camera, orbit, picture, openGame, TEMPLATES };

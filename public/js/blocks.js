@@ -1,7 +1,7 @@
 // All the drag-and-drop code blocks. Each line is: type, category, kind, words.
 // {N=5} number, {T="hi"} text, {?A} true/false slot, {DO:} slot for blocks, {K:list} dropdown.
 import { SOUNDS } from './sound.js';
-import { MATERIALS } from '/shared/room.js';
+import { MATERIALS } from '../shared/room.js';
 const Blockly = window.Blockly;
 export const env = { vars: () => [], stats: () => [], parts: () => [] };
 const CATS = { events: ['Events', '#FFBF00'], motion: ['Motion', '#4C97FF'], looks: ['Looks', '#9966FF'], player: ['Player', '#FF5C77'], screen: ['Screen', '#12B5A6'], sound: ['Sound', '#CF63CF'], control: ['Control', '#FFAB19'], sensing: ['Sensing', '#5CB1D6'], ops: ['Math', '#59C059'], vars: ['Variables', '#FF8C1A'] };

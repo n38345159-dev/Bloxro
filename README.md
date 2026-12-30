@@ -1,5 +1,7 @@
 # Bloxro
 
+**[Play it in your browser](https://n38345159-dev.github.io/Bloxro/)** | **[Download the Windows apps](https://github.com/n38345159-dev/Bloxro/releases/latest)**
+
 A 3D block game platform: play games with friends, and make your own with **drag-and-drop code blocks** (Scratch style, no typing code).
 
 ![Website](docs/site.png)
@@ -45,6 +47,7 @@ The `.exe` apps are for Windows. On a phone, open the address shown under *Frien
 npm install
 npm start            # website at http://localhost:3000
 npm test
+npm run site         # refresh site/, the play-alone copy that GitHub Pages shows
 npm run app:player   # or app:studio
 npm run build        # both .exe installers, in dist/
 ```
