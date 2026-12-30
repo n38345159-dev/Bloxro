@@ -1,8 +1,10 @@
-# Tests every push. When code lands on main, builds both .exe files and puts
-# them on the Releases page, which is where the website's download buttons go.
+# Tests every push. Pull requests and main also build both .exe files on Windows and
+# check that an installed app can update itself. On main they then go on the Releases
+# page, where the download buttons and the auto-updater get them.
 name: Build Bloxro
 on:
   push:
+  pull_request:
   workflow_dispatch:
 jobs:
   test:
@@ -16,7 +18,7 @@ jobs:
       - run: npm test
   windows:
     needs: test
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' || github.event_name == 'pull_request'
     runs-on: windows-latest
     permissions: { contents: write }
     steps:
@@ -31,6 +33,12 @@ jobs:
           npm version "$V" --no-git-tag-version --allow-same-version
           echo "V=$V" >> "$GITHUB_ENV"
       - run: npm run build
-      - shell: bash
+      - run: npx electron-builder --win --config desktop/player.config.cjs --publish never -c.extraMetadata.version=99.0.0 -c.directories.output=dist-test/player
+      - run: node scripts/test-update.js
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: update-test, path: update-test.png, if-no-files-found: ignore }
+      - if: github.ref == 'refs/heads/main'
+        shell: bash
         env: { GH_TOKEN: '${{ github.token }}' }
-        run: gh release create "v$V" dist/player/Bloxro-Player-Setup.exe dist/studio/Bloxro-Studio-Setup.exe --target "$GITHUB_SHA" --title "Bloxro $V" --notes "Download Player to play. Download Studio to make games."
+        run: gh release create "v$V" dist/player/Bloxro-Player-Setup.exe dist/studio/Bloxro-Studio-Setup.exe dist/player/player.yml dist/studio/studio.yml --target "$GITHUB_SHA" --title "Bloxro $V" --notes "Download Player to play. Download Studio to make games."

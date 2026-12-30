@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { startServer } from '../server/index.js';
+import { startUpdates } from './updates.js';
 
 const DIR = path.dirname(fileURLToPath(import.meta.url));
 const pkg = JSON.parse(fs.readFileSync(path.join(DIR, '../package.json'), 'utf8'));
@@ -57,6 +58,8 @@ async function create() {
   win.webContents.session.setPermissionRequestHandler((_w, _p, ok) => ok(false));
   win.loadURL(start());
   setInterval(() => ensureLocal().catch(() => {}), 3000);
+  // only the installed Windows apps update themselves
+  if (app.isPackaged && process.platform === 'win32') try { startUpdates((await import('electron-updater')).default.autoUpdater, () => win); } catch (e) { console.error(e); }
 }
 
 if (!app.requestSingleInstanceLock()) app.quit();

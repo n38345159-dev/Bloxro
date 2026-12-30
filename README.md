@@ -22,6 +22,8 @@ A 3D block game platform: play games with friends, and make your own with **drag
 | **Bloxro Studio** (`Bloxro-Studio-Setup.exe`) | Separate app for making games. Build in 3D, snap code blocks, press Play to test, Publish. |
 | **Website** | Same thing in a browser. Works on phones too (add it to your home screen and it acts like an app). |
 
+The apps update themselves: when a new version is out, they download it and show a **Restart now** button.
+
 Windows may say "Windows protected your PC" because the apps aren't signed (that costs money). Click **More info > Run anyway**.
 
 ## Make a game in 1 minute
