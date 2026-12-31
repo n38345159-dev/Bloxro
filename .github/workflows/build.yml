@@ -1,4 +1,4 @@
-# Tests every push. Pull requests and main also build both .exe files on Windows and
+# Tests every push. Pull requests, main and the "Run workflow" button also build both .exe files on Windows and
 # check that an installed app can update itself. On main they then go on the Releases
 # page, where the download buttons and the auto-updater get them.
 name: Build Bloxro
@@ -18,7 +18,7 @@ jobs:
       - run: npm test
   windows:
     needs: test
-    if: github.ref == 'refs/heads/main' || github.event_name == 'pull_request'
+    if: github.ref == 'refs/heads/main' || github.event_name != 'push'
     runs-on: windows-latest
     permissions: { contents: write }
     steps:
@@ -33,7 +33,9 @@ jobs:
           npm version "$V" --no-git-tag-version --allow-same-version
           echo "V=$V" >> "$GITHUB_ENV"
       - run: npm run build
-      - run: npx electron-builder --win --config desktop/player.config.cjs --publish never -c.extraMetadata.version=99.0.0 -c.directories.output=dist-test/player
+      # bash, because PowerShell splits "-c.name=value" in two
+      - shell: bash
+        run: npx electron-builder --win --config desktop/player.config.cjs --publish never -c.extraMetadata.version=99.0.0 -c.directories.output=dist-test/player
       - run: node scripts/test-update.js
       - uses: actions/upload-artifact@v4
         if: always()

@@ -18,7 +18,7 @@ test('every starter game only uses blocks that exist, and runs', () => {
   for (const [id, t] of Object.entries(TEMPLATES)) {
     const g = t.make();
     const types = JSON.stringify([g.script, ...g.parts.map(p => p.script)]).match(/"type":"\w+"/g) || [];
-    for (const x of types) { const n = x.slice(8, -1); assert.ok(n.startsWith('ev_') || n === 'gu_click' || SUPPORTED.includes(n), `${id}: ${n}`); }
+    for (const x of types) { const n = x.slice(8, -1); assert.ok(n.startsWith('ev_') || ['gu_click', 'tl_use', 'tl_equip'].includes(n) || SUPPORTED.includes(n), `${id}: ${n}`); }
     const { r } = make(g.parts, g); r.join('a', 'Al', {}); run(r, 5);
     assert.equal(r.players.size, 1);
   }

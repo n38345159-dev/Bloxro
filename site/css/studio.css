@@ -34,3 +34,4 @@ header { display: flex; gap: 8px; align-items: center; background: var(--pur); p
 @media (max-width: 620px) { #app.screenmode #gtools { display: flex; overflow-x: auto; padding: 6px; } #gtools b { display: none; } #tabs button { padding: 5px 7px; } #undo { padding: 6px 7px; } #redo { display: none; } }
 @media (max-width: 420px) { header #tabs .e { display: inline; } #tabs .n { display: none; } #kb { padding: 5px 8px; font-size: 13px; } }
 #code { grid-template-columns: minmax(0, 1fr); } #codePick { min-width: 0; } #kb { flex: none; }
+#toolfabs .ti { filter: brightness(.72); }

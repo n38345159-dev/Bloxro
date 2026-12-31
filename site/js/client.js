@@ -39,6 +39,7 @@ export class GameClient {
     f.onsubmit = e => { e.preventDefault(); const text = this.input.value.trim(); if (text) this.net.send({ t: 'chat', text }); this.input.value = ''; this.input.blur(); };
     this.input.onkeydown = e => { e.stopPropagation(); if (e.key === 'Escape') this.input.blur(); }; this.input.onfocus = () => this.letGo();
     h.append(this.screen); // the game's own buttons go above chat
+    this.bar = el('div', 'hotbar', h); this.tools = [];
     if (this.box.clientHeight < 400) this.chat.classList.add('closed');
     if (matchMedia('(pointer: coarse)').matches) { this.touchUI(h); this.chat.classList.add('closed'); }
   }
@@ -58,7 +59,7 @@ export class GameClient {
     addEventListener('keydown', e => {
       if (typing() || e.ctrlKey || e.metaKey) return; const k = key(e);
       if (k === '/') { e.preventDefault(); this.chat.classList.remove('closed'); return this.input.focus(); }
-      if (['space', 'up', 'down', 'left', 'right'].includes(k)) e.preventDefault(); this.press(k);
+      if (['space', 'up', 'down', 'left', 'right'].includes(k)) e.preventDefault(); if (/^[1-9]$/.test(k) && !e.repeat && this.tools[k - 1]) this.equip(this.tools[k - 1].id); this.press(k);
     }, o);
     addEventListener('keyup', e => this.release(key(e)), o); addEventListener('blur', () => this.letGo(), o);
     const pts = new Map(); let moved = 0, pinch = 0;
@@ -75,10 +76,22 @@ export class GameClient {
   click(e) {
     const r = this.renderer.domElement.getBoundingClientRect(), ray = new THREE.Raycaster();
     ray.setFromCamera(new THREE.Vector2((e.clientX - r.left) / r.width * 2 - 1, 1 - (e.clientY - r.top) / r.height * 2), this.camera);
-    const h = ray.intersectObjects(this.world.group.children, false).find(x => x.object.userData.id && x.object.visible); if (h && h.distance < 150) this.net.send({ t: 'click', id: h.object.userData.id });
+    const hits = ray.intersectObjects(this.world.group.children, false).filter(x => x.object.userData.id && x.object.visible), h = hits[0];
+    if (this.me?.held && !this.down) this.use(ray.ray, hits); if (h && h.distance < 150) this.net.send({ t: 'click', id: h.object.userData.id });
+  }
+  equip(id) { this.net.send({ t: 'equip', id: this.me?.held?.id === id ? null : id }); }
+  // use the held tool, aiming at whatever was clicked (friends count too)
+  use(ray, hits) {
+    const chest = this.body.pos.clone(); chest.y += 3; const far = ray.origin.distanceTo(chest); let at = hits.find(x => x.distance > far)?.point || ray.at(150, new THREE.Vector3()), best = ray.origin.distanceTo(at) + 3;
+    for (const p of this.players.values()) { if (p === this.me || p.down) continue; const c = p.buddy.root.position.clone(); c.y += 2.8; const d = ray.origin.distanceTo(c); if (d > far && d < best && ray.distanceToPoint(c) < 2) { best = d; at = c; } }
+    this.face = Math.atan2(chest.x - at.x, chest.z - at.z); this.net.send({ t: 'use', at: at.toArray().map(v => Math.round(v * 100) / 100) });
+  }
+  drawTools() {
+    this.bar.replaceChildren(); this.ui.classList.toggle('armed', this.tools.length > 0);
+    this.tools.forEach((t, i) => { const b = el('button', '', this.bar); el('small', '', b, i + 1); el('i', 'ti ti-' + t.shape, b).style.setProperty('--c', t.color); el('span', '', b, t.name); b.title = t.name; b.setAttribute('aria-pressed', this.me?.held?.id === t.id); b.onclick = () => { this.equip(t.id); b.blur(); }; });
   }
   get me() { return this.players.get(this.id); }
-  addPlayer(p) { const q = { ...p, buddy: new Buddy(p.avatar, p.name), stats: new Map(), anim: 0, to: new THREE.Vector3(...p.pos) }; q.buddy.root.position.copy(q.to); this.scene.add(q.buddy.root); this.players.set(p.id, q); this.drawBoard(); }
+  addPlayer(p) { const q = { ...p, buddy: new Buddy(p.avatar, p.name), stats: new Map(), anim: 0, to: new THREE.Vector3(...p.pos) }; q.buddy.root.position.copy(q.to); q.buddy.hold(q.held); this.scene.add(q.buddy.root); this.players.set(p.id, q); this.drawBoard(); }
   line(name, text, id) {
     const d = el('div', '', this.log); if (name) { const b = el('button', '', d, name + ':'); b.title = 'Click to mute / unmute'; b.onclick = () => { if (id === this.id) return; const m = this.muted.has(id); if (m) this.muted.delete(id); else this.muted.add(id); this.line('', `${name} is ${m ? 'un' : ''}muted.`); }; }
     el('span', name ? '' : 'sys', d, text); while (this.log.children.length > 60) this.log.firstChild.remove(); this.log.scrollTop = 1e6;
@@ -107,6 +120,9 @@ export class GameClient {
       case 'say': if (!this.muted.has(m.id)) p?.buddy.say(m.text); break;
       case 'gui': for (const k in this.gui) if (m.at === k || m.at === 'all') { this.gui[k].textContent = m.text; } break;
       case 'gx': if (this.gx.has(m.id)) this.setGui({ id: m.id, ...m.f }); break;
+      case 'tools': { const had = this.tools.length; this.tools = m.list; this.drawTools(); if (!had && m.list.length) this.line('', 'Tools: press 1-9 or tap one to hold it, then click to use it.'); break; }
+      case 'hold': if (p) { p.held = m.tool; p.buddy.hold(m.tool); if (m.id === this.id) this.drawTools(); } break;
+      case 'swing': p?.buddy.swing(); break;
       case 'big': this.showBig(m.text, m.secs); break;
       case 'win': this.showBig(m.id === this.id ? 'YOU WIN!' : `${m.name} wins!`, 3.5); this.confetti(); break;
       case 'launch': this.body.vel.y = m.n; this.body.grounded = false; this.body.ground = null; this.air = 0.1; break;
