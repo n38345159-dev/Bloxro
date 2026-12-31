@@ -35,6 +35,19 @@ function wedgeGeo() {
   return g;
 }
 const BASE = { box: new THREE.BoxGeometry(1, 1, 1), ball: new THREE.SphereGeometry(0.5, 32, 20), cylinder: new THREE.CylinderGeometry(0.5, 0.5, 1, 32), wedge: wedgeGeo() };
+// tool models: built from little boxes, squashed into 1x1x1 like every other shape. Shade 1 = the part's own color.
+function model(list) {
+  const pos = [], nor = [], uv = [], col = [];
+  for (const [w, h, d, x, y, z, shade, tilt = 0] of list) {
+    const g = new THREE.BoxGeometry(w, h, d).rotateX(tilt).translate(x, y, z).toNonIndexed(), a = g.attributes;
+    pos.push(...a.position.array); nor.push(...a.normal.array); uv.push(...a.uv.array); for (let i = 0; i < a.position.count; i++) col.push(...(Array.isArray(shade) ? shade : [shade, shade, shade])); g.dispose();
+  }
+  const g = new THREE.BufferGeometry(); for (const [k, v, n] of [['position', pos, 3], ['normal', nor, 3], ['uv', uv, 2], ['color', col, 3]]) g.setAttribute(k, new THREE.Float32BufferAttribute(v, n));
+  return g;
+}
+BASE.sword = model([[0.45, 0.68, 0.5, 0, 0.1, 0, 1], [0.3, 0.06, 0.3, 0, 0.47, 0, 1], [1, 0.06, 1, 0, -0.26, 0, [0.5, 0.36, 0.08]], [0.5, 0.2, 0.32, 0, -0.38, 0, [0.12, 0.07, 0.04]]]);
+BASE.pan = model([[0.8, 0.5, 1, 0, 0.25, 0, 1], [1, 0.32, 0.9, 0, 0.25, 0, 1], [0.7, 0.4, 0.2, 0, 0.25, 0.42, 0.7], [0.18, 0.52, 0.5, 0, -0.24, 0, [0.3, 0.16, 0.07]]]);
+BASE.blaster = model([[0.8, 0.5, 0.62, 0, 0.2, 0.12, 1], [0.45, 0.28, 0.4, 0, 0.22, -0.3, 0.25], [1, 0.14, 0.2, 0, 0.3, 0.05, 0.12], [0.55, 0.55, 0.2, 0, -0.22, 0.24, 0.12, -0.2]]);
 const kindOf = p => (p.shape === 'spawn' ? 'spawn' : p.material);
 
 function boxUV(mesh, size, stretch) {
@@ -90,7 +103,7 @@ export class World {
   add(p) {
     this.remove(p.id);
     const shape = BASE[p.shape] ? p.shape : 'box';
-    const mesh = new THREE.Mesh(shape === 'box' ? BASE.box.clone() : BASE[shape], new THREE.MeshStandardMaterial());
+    const mesh = new THREE.Mesh(shape === 'box' ? BASE.box.clone() : BASE[shape], new THREE.MeshStandardMaterial({ vertexColors: !!BASE[shape].attributes.color }));
     mesh.castShadow = mesh.receiveShadow = true;
     const e = { p: { ...p }, mesh, label: null, box: shape === 'box' };
     mesh.userData.id = p.id; this.parts.set(p.id, e); this.group.add(mesh);
@@ -176,6 +189,17 @@ export class Buddy {
     if (name) { this.tag = textSprite(name, { size: 0.75 }); this.tag.position.y = 6.6; this.root.add(this.tag); }
     this.root.traverse(o => { if (!o.isSprite) o.raycast = () => {}; });
   }
+  // put a tool in the right hand (or take it away with null)
+  hold(t) {
+    if (this.item) { this.item.traverse(o => { if (o.isMesh) o.material.dispose(); }); this.item.removeFromParent(); this.item = null; } if (!t) return;
+    const base = BASE[t.shape] || BASE.box, m = new THREE.MeshStandardMaterial({ color: t.color, vertexColors: !!base.attributes.color, roughness: 0.5, transparent: t.opacity < 1, opacity: Math.max(0.15, t.opacity) });
+    if (t.material === 'neon') { m.emissive.set(t.color); m.emissiveIntensity = 0.5; }
+    const mesh = new THREE.Mesh(base, m), k = Math.min(1, 7 / Math.max(...t.size)); mesh.scale.fromArray(t.size).multiplyScalar(k); mesh.rotation.set(...t.rot.map(THREE.MathUtils.degToRad)); mesh.castShadow = true; mesh.raycast = () => {};
+    const b = new THREE.Box3().setFromObject(mesh), s = b.getSize(new THREE.Vector3());
+    if (t.shape === 'blaster') mesh.position.set(0, s.y * 0.25, -s.z * 0.25); else if (s.y >= s.z) mesh.position.set(0, s.y * 0.38, 0); else mesh.position.set(0, 0, -s.z / 2 + 0.4);
+    this.item = new THREE.Group(); this.item.position.y = -1.7; this.item.rotation.x = -Math.PI / 2 - (s.y > s.z ? 0.35 : 0); this.item.add(mesh); this.arms[1].add(this.item);
+  }
+  swing() { this.swingT = 0.28; }
   say(text) {
     if (this.bubble) freeSprite(this.bubble);
     this.bubble = textSprite(text, { color: '#1c1c2b', bg: '#fff', size: 0.95 }); this.bubble.position.y = 7.8; this.root.add(this.bubble); this.bubbleT = 5;
@@ -187,10 +211,13 @@ export class Buddy {
     const run = anim === 1 ? 0.95 : 0, breathe = Math.sin(this.t * 2) * 0.04;
     if (anim === 2) { go(this.arms[0], Math.PI * 0.92); go(this.arms[1], Math.PI * 0.92); go(this.legs[0], 0.35); go(this.legs[1], -0.35); }
     else { go(this.arms[0], s * run, -breathe); go(this.arms[1], -s * run, breathe); go(this.legs[0], -s * run); go(this.legs[1], s * run); }
+    if (this.item && anim !== 3) { // arm out in front, chop when used
+      this.swingT = Math.max(0, (this.swingT || 0) - dt); const to = this.swingT > 0.16 ? 2.5 : this.swingT > 0 ? 0.55 : Math.PI / 2; this.arms[1].rotation.x += (to - this.arms[1].rotation.x) * (1 - Math.exp(-dt * 30)); this.arms[1].rotation.z = 0;
+    }
     this.body.rotation.x += ((anim === 3 ? -Math.PI / 2 : 0) - this.body.rotation.x) * k; this.body.position.y = anim === 3 ? 0.5 : 0;
   }
   dispose() {
-    if (this.bubble) freeSprite(this.bubble); if (this.tag) freeSprite(this.tag);
+    this.hold(null); if (this.bubble) freeSprite(this.bubble); if (this.tag) freeSprite(this.tag);
     this.root.removeFromParent();
     this.root.traverse(o => { if (o.isMesh) { o.geometry.dispose(); for (const m of [o.material].flat()) { m.map?.dispose(); m.dispose(); } } });
   }

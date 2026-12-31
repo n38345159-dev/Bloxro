@@ -4,7 +4,8 @@
 // into real JavaScript, so a game somebody else made can't run code on your PC.
 
 export const TICK = 1 / 30;
-export const SHAPES = ['box', 'ball', 'cylinder', 'wedge', 'spawn'];
+export const SHAPES = ['box', 'ball', 'cylinder', 'wedge', 'spawn', 'sword', 'blaster', 'pan'];
+export const TOOL = ['no', 'pickup', 'start']; // not a tool / pick it up in the world / everyone starts with it
 export const MATERIALS = ['plastic', 'neon', 'glass', 'wood', 'grass', 'brick', 'ice'];
 export const SKIES = ['day', 'sunset', 'night', 'space', 'candy'];
 export const HATS = ['none', 'cap', 'crown', 'horns', 'cone', 'tophat', 'antenna'];
@@ -40,7 +41,7 @@ function cleanPart(p, i) {
     id: str(p.id, 40) || 'p' + i, name: str(p.name, 40) || 'Block', shape: pick(p.shape, SHAPES),
     pos: vec(p.pos, [0, 0, 0]), size: vec(p.size, [4, 1, 4], 0.1, 2000), rot: vec(p.rot, [0, 0, 0]),
     color: color(p.color, '#a0a4b0'), material: pick(p.material, MATERIALS), opacity: num(p.opacity, 1, 0, 1),
-    solid: p.solid !== false, anchored: p.anchored !== false, label: str(p.label, 80),
+    solid: p.solid !== false, anchored: p.anchored !== false, tool: pick(p.tool, TOOL), label: str(p.label, 80),
     script: p.script && typeof p.script === 'object' ? p.script : null, ...bad(p),
   };
 }
@@ -65,7 +66,9 @@ export function cleanGame(g) {
 }
 
 // What a browser needs to draw a part (no scripts).
-const view = ({ script, luaBad, home, vy, touching, clone, ...p }) => p;
+const view = ({ script, luaBad, home, vy, touching, clone, origin, fly, ...p }) => p;
+const toolView = p => ({ id: p.id, name: p.name, shape: p.shape, size: p.size, rot: p.rot, color: p.color, material: p.material, opacity: p.opacity });
+const MAX_TOOLS = 9;
 
 export class Room {
   constructor(game, send) {
@@ -77,15 +80,69 @@ export class Room {
     this.vars = new Map(this.game.vars.map(v => [v, 0]));
     this.time = 0; this.nextId = 1; this.clones = 0;
     this.changed = new Map(); this.added = []; this.removed = [];
-    this.statsDirty = false;
+    this.statsDirty = false; this.shots = []; this.toolsDirty = new Set();
     this.gui = new Map(this.game.gui.map(x => [x.id, { ...x }])); // what new players see
     for (const p of this.game.parts) this.addPart(p);
     this.fire('ev_start');
   }
   addPart(p) {
     p.touching = new Set(); p.home = { pos: [...p.pos], rot: [...p.rot], size: [...p.size] }; p.vy = 0;
+    if (p.tool !== 'no') p.solid = false;
+    if (p.tool === 'start') p.hidden = true; // lives in the backpack, not in the world
     this.parts.set(p.id, p);
     return p;
+  }
+  // a new object made while the game runs; when there are too many, the oldest one goes
+  create(p, own = false) {
+    if (this.clones >= MAX_CLONES) for (const q of this.parts.values()) if (q.clone && q !== own) { this.kill(q); break; }
+    const n = this.addPart(cleanPart({ ...p, id: 'c' + this.nextId++ })); n.clone = true; this.clones++; this.added.push(n);
+    return n;
+  }
+  // ---------- tools ----------
+  give(p, part, hold = false) {
+    const t = part && this.parts.get(part.origin || part.id);
+    if (!t || t.tool === 'no' || p.tools.includes(t.id) || p.tools.length >= MAX_TOOLS) return false;
+    p.tools.push(t.id); this.sendTools(p); if (hold && !p.held) this.hold(p, t.id);
+    return true;
+  }
+  take(p, id) { const i = p.tools.indexOf(id); if (i < 0) return; if (p.held === id) this.hold(p, null); p.tools.splice(i, 1); this.sendTools(p); }
+  sendTools(p) { this.send(p.id, { t: 'tools', list: p.tools.map(id => toolView(this.parts.get(id))) }); }
+  hold(p, id) {
+    p.held = id; this.all({ t: 'hold', id: p.id, tool: id ? toolView(this.parts.get(id)) : null });
+    if (id) this.fire('tl_equip', { player: p, only: this.parts.get(id) });
+  }
+  // which way the player is aiming, as a direction from their hands
+  aim(p, flat = false) {
+    const d = p.aim ? [p.aim[0] - p.pos[0], flat ? 0 : p.aim[1] - p.pos[1] - 3, p.aim[2] - p.pos[2]] : [-Math.sin(p.yaw), 0, -Math.cos(p.yaw)], l = Math.hypot(...d);
+    return l > 0.01 ? d.map(v => v / l) : [-Math.sin(p.yaw), 0, -Math.cos(p.yaw)];
+  }
+  hitPart(part, player) { if (!part.hidden) this.fire('ev_hit', { player, only: part }); }
+  fling(q, dx, dz, n) { const l = Math.hypot(dx, dz) || 1; this.send(q.id, { t: 'launch', v: [dx / l * n, n * 0.55, dz / l * n] }); }
+  credit(q, by) { q.hitBy = { by, until: this.time + 8 }; }
+  // damage, or with push: send people flying
+  swing(p, dmg, reach, push = 0) {
+    const dir = this.aim(p, true), near = (dx, dz, d) => d <= reach && (d < 3 || (dx * dir[0] + dz * dir[2]) / (Math.hypot(dx, dz) || 1) > 0.3);
+    for (const q of this.players.values()) if (q !== p && !q.dead) { const [x, y, z] = q.pos.map((v, i) => v - p.pos[i]); if (near(x, z, Math.hypot(x, y, z))) { this.credit(q, p); if (push) { this.fling(q, x || dir[0], z || dir[2], push); this.fire('ev_bonk', { player: p }); } else this.hurt(q, dmg); } }
+    for (const q of [...this.parts.values()]) if (canHit(q)) {
+      const e = ext(q), gap = [0, 1, 2].map(i => { const v = q.pos[i] - p.pos[i] - (i === 1 ? 2.5 : 0); return Math.sign(v) * Math.max(0, Math.abs(v) - e[i] / 2); });
+      if (near(q.pos[0] - p.pos[0], q.pos[2] - p.pos[2], Math.hypot(...gap))) this.hitPart(q, p);
+    }
+  }
+  shoot(p, c, dmg) {
+    const d = this.aim(p), s = this.create({ name: 'Shot', shape: 'ball', size: [0.9, 0.9, 0.9], color: c, material: 'neon', solid: false, pos: [p.pos[0] + d[0] * 2, p.pos[1] + 3 + d[1] * 2, p.pos[2] + d[2] * 2] });
+    s.fly = { d, by: p, dmg, until: this.time + 2.5 }; this.shots.push(s);
+  }
+  fly(dt) {
+    for (const s of this.shots) {
+      const { d, by, dmg, until } = s.fly; let gone = this.time > until;
+      for (let i = 0; i < 3 && !gone; i++) { // small steps, so fast shots can't skip through things
+        s.pos = s.pos.map((v, k) => v + d[k] * 90 * dt / 3);
+        for (const q of this.players.values()) if (q !== by && !q.dead && Math.hypot(q.pos[0] - s.pos[0], q.pos[2] - s.pos[2]) < 1.8 && s.pos[1] > q.pos[1] - 0.4 && s.pos[1] < q.pos[1] + 5.4) { this.credit(q, by); this.hurt(q, dmg); gone = true; break; }
+        if (!gone) for (const q of this.parts.values()) if (!q.fly && !q.hidden && (q.solid || canHit(q)) && ext(q).every((e, k) => Math.abs(s.pos[k] - q.pos[k]) < e / 2 + 0.4)) { this.hitPart(q, by); gone = true; break; }
+      }
+      if (gone) this.kill(s); else this.set(s, 'pos', s.pos);
+    }
+    this.shots = this.shots.filter(s => this.parts.has(s.id));
   }
   all(msg) { for (const id of this.players.keys()) this.send(id, msg); }
 
@@ -94,7 +151,7 @@ export class Room {
     const p = {
       id, name: cleanName(name), avatar: cleanAvatar(avatar), pos: [0, 5, 0], yaw: 0, anim: 0, hp: 100,
       speed: this.game.settings.speed, jump: this.game.settings.jump, stats: new Map(this.game.stats.map(s => [s, 0])),
-      checkpoint: null, keys: new Set(), gui: new Map([...this.gui].map(([k, x]) => [k, { ...x }])), dead: 0, seq: 0, moved: true, chatAt: 0,
+      checkpoint: null, keys: new Set(), gui: new Map([...this.gui].map(([k, x]) => [k, { ...x }])), tools: [], held: null, aim: null, usedAt: -1, hitBy: null, dead: 0, seq: 0, moved: true, chatAt: 0,
     };
     this.players.set(id, p);
     this.send(id, {
@@ -102,11 +159,12 @@ export class Room {
       parts: [...this.parts.values()].map(view), players: [...this.players.values()].map(q => this.pview(q)),
     });
     for (const q of this.players.values()) if (q !== p) this.send(q.id, { t: 'join', p: this.pview(p) });
+    for (const q of this.game.parts) if (q.tool === 'start' && this.parts.has(q.id)) this.give(p, q);
     this.respawn(p);
     this.statsDirty = true;
     this.fire('ev_join', { player: p });
   }
-  pview(p) { return { id: p.id, name: p.name, avatar: p.avatar, pos: p.pos, yaw: p.yaw, hp: p.hp }; }
+  pview(p) { return { id: p.id, name: p.name, avatar: p.avatar, pos: p.pos, yaw: p.yaw, hp: p.hp, held: p.held ? toolView(this.parts.get(p.held)) : null }; }
   leave(id) {
     if (!this.players.delete(id)) return;
     for (const part of this.parts.values()) part.touching.delete(id);
@@ -117,7 +175,7 @@ export class Room {
     const spawns = [...this.parts.values()].filter(q => q.shape === 'spawn');
     const s = spawns[Math.floor(Math.random() * spawns.length)];
     const at = p.checkpoint || (s ? [s.pos[0], s.pos[1] + s.size[1] / 2 + 0.2, s.pos[2]] : [0, 6, 0]);
-    p.dead = 0; p.hp = 100;
+    p.dead = 0; p.hp = 100; p.hitBy = null;
     this.all({ t: 'hp', id: p.id, hp: 100 });
     this.teleport(p, at, true);
   }
@@ -134,6 +192,7 @@ export class Room {
       p.dead = this.time + 2;
       this.all({ t: 'die', id: p.id });
       this.fire('ev_died', { player: p });
+      const h = p.hitBy; if (h && h.until > this.time && this.players.has(h.by.id)) this.fire('ev_ko', { player: h.by }); // falling off after a bonk counts too
     }
   }
   message(id, m) {
@@ -147,10 +206,17 @@ export class Room {
       if (!part || p.dead || part.touching.has(id)) return;
       part.touching.add(id);
       this.fire('ev_touch', { player: p, only: part });
+      if (part.tool !== 'no' && !part.hidden && this.give(p, part, true)) { this.send(id, { t: 'sound', s: 'pop' }); if (part.clone) this.kill(part); }
     } else if (m.t === 'untouch') this.parts.get(m.id)?.touching.delete(id);
     else if (m.t === 'click') {
       const part = this.parts.get(m.id);
       if (part) this.fire('ev_click', { player: p, only: part });
+    } else if (m.t === 'equip') {
+      if (!p.dead && (m.id === null || p.tools.includes(m.id)) && m.id !== p.held) this.hold(p, m.id);
+    } else if (m.t === 'use') {
+      if (p.dead || !p.held || this.time - p.usedAt < 0.12) return;
+      p.usedAt = this.time; p.aim = vec(m.at, p.pos); this.all({ t: 'swing', id });
+      this.fire('tl_use', { player: p, only: this.parts.get(p.held) });
     } else if (m.t === 'guiclick') {
       const x = p.gui.get(m.id);
       if (x?.type === 'button' && x.visible) this.fire('gu_click', { player: p, test: b => b.fields?.G === x.id });
@@ -177,7 +243,7 @@ export class Room {
         if (hat?.type !== type || (test && !test(hat))) continue;
         const key = `${hat.id}|${self?.id}|${player?.id}`;
         // spamming a click / touch doesn't stack up copies of the same script
-        if (['ev_touch', 'ev_click', 'ev_key', 'gu_click'].includes(type) && this.threads.some(t => t.key === key)) continue;
+        if (['ev_touch', 'ev_click', 'ev_key', 'gu_click', 'ev_hit', 'tl_use'].includes(type) && this.threads.some(t => t.key === key)) continue;
         if (this.threads.length >= MAX_THREADS) return;
         const ctx = { self, player };
         this.threads.push({ key, ctx, wake: 0, gen: this.run(hat.next?.block, ctx) });
@@ -214,7 +280,7 @@ export class Room {
     }
   }
   set(part, field, value) {
-    part[field] = value;
+    part[field] = value; if (part.tool !== 'no') this.toolsDirty.add(part.id);
     if (!this.changed.has(part.id)) this.changed.set(part.id, new Set());
     this.changed.get(part.id).add(field);
   }
@@ -239,7 +305,7 @@ export class Room {
       } catch { t.done = true; }
     }
     this.threads = this.threads.filter(t => !t.done);
-    this.fall(dt);
+    this.fall(dt); this.fly(dt);
     for (const p of this.players.values()) if (p.dead && p.dead <= this.time) this.respawn(p);
     this.flush();
   }
@@ -247,20 +313,22 @@ export class Room {
     for (const a of this.parts.values()) {
       if (a.anchored) continue;
       a.vy = Math.max(-150, a.vy - 1.7 * this.game.settings.gravity * dt);
-      let y = a.pos[1] + a.vy * dt;
-      const bottom = a.pos[1] - a.size[1] / 2;
+      const A = ext(a); let y = a.pos[1] + a.vy * dt;
+      const bottom = a.pos[1] - A[1] / 2;
       for (const b of this.parts.values()) {
         if (b === a || !b.solid || b.hidden) continue;
-        if (Math.abs(a.pos[0] - b.pos[0]) >= (a.size[0] + b.size[0]) / 2 || Math.abs(a.pos[2] - b.pos[2]) >= (a.size[2] + b.size[2]) / 2) continue;
-        const top = b.pos[1] + b.size[1] / 2;
-        if (top <= bottom + 0.3 && y - a.size[1] / 2 < top) { y = top + a.size[1] / 2; a.vy = 0; }
+        const Z = ext(b); if (Math.abs(a.pos[0] - b.pos[0]) >= (A[0] + Z[0]) / 2 || Math.abs(a.pos[2] - b.pos[2]) >= (A[2] + Z[2]) / 2) continue;
+        const top = b.pos[1] + Z[1] / 2;
+        if (top <= bottom + 0.3 && y - A[1] / 2 < top) { y = top + A[1] / 2; a.vy = 0; }
       }
       if (Math.abs(y - a.pos[1]) > 1e-4) this.set(a, 'pos', [a.pos[0], y, a.pos[2]]);
       if (y < -200) this.kill(a);
     }
   }
   kill(part) {
-    if (!this.parts.delete(part.id)) return;
+    if (!this.parts.has(part.id)) return;
+    if (part.tool !== 'no' && !part.clone) for (const p of this.players.values()) this.take(p, part.id);
+    this.parts.delete(part.id);
     if (part.clone) this.clones--;
     this.removed.push(part.id); this.changed.delete(part.id);
   }
@@ -274,6 +342,13 @@ export class Room {
       this.all({ t: 'parts', add: this.added.filter(p => this.parts.has(p.id)).map(view), u, del: this.removed });
       this.changed = new Map(); this.added = []; this.removed = [];
     }
+    if (this.toolsDirty.size) { // a tool changed its looks
+      for (const p of this.players.values()) {
+        if (p.tools.some(id => this.toolsDirty.has(id))) this.sendTools(p);
+        if (this.toolsDirty.has(p.held)) this.all({ t: 'hold', id: p.id, tool: toolView(this.parts.get(p.held)) });
+      }
+      this.toolsDirty.clear();
+    }
     const mv = [];
     for (const p of this.players.values()) if (p.moved) { mv.push([p.id, p.pos, p.yaw, p.anim]); p.moved = false; }
     if (mv.length) this.all({ t: 'move', mv });
@@ -285,6 +360,10 @@ export class Room {
 }
 
 const F = b => b.fields || {};
+// how big a part is along x, y, z after quarter turns (a coin standing on its edge is tall)
+const turned = d => Math.abs(Math.abs(d % 180) - 90) < 1;
+const ext = p => { let [x, y, z] = p.size; if (turned(p.rot[2])) [x, y] = [y, x]; if (turned(p.rot[1])) [x, z] = [z, x]; if (turned(p.rot[0])) [y, z] = [z, y]; return [x, y, z]; };
+const canHit = p => !p.hidden && !!p.script?.blocks?.blocks?.some?.(b => b?.type === 'ev_hit');
 const AXIS = { x: 0, y: 1, z: 2 };
 const DIRS = { right: [0, 1], left: [0, -1], up: [1, 1], down: [1, -1], back: [2, 1], forward: [2, -1] };
 const shift = (r, s, d) => r.set(s, 'pos', s.pos.map((v, i) => num(v + d[i])));
@@ -323,7 +402,28 @@ const STATEMENTS = {
     shift(r, c.self, [dx / d * step, 0, dz / d * step]);
     r.set(c.self, 'rot', [0, Math.atan2(dx, dz) * 180 / Math.PI, 0]);
   },
+  // world: make new things while the game runs. Inside "create", "me" is the new object.
+  *wo_add(r, b, c) {
+    const self = r.create({ name: 'New ' + pick(F(b).SHAPE, SHAPES), shape: pick(F(b).SHAPE, SHAPES.filter(s => s !== 'spawn')), size: [4, 4, 4], color: '#a0a4b0', pos: ['X', 'Y', 'Z'].map(k => r.n(b, k, c)) }, c.self);
+    const gen = r.run(b.inputs?.DO?.block, { self, player: c.player }), first = gen.next(); // its own script, so ours carries on
+    if (!first.done && r.threads.length < MAX_THREADS) r.threads.push({ key: 'new' + self.id, ctx: { self, player: c.player }, wake: first.value ? r.time + first.value : 0, gen });
+  },
+  *wo_copy(r, b, c) {
+    const s = F(b).P === 'me' ? c.self : r.parts.get(F(b).P) || r.game.parts.find(p => p.id === F(b).P); if (!s) return;
+    const p = r.create({ ...view(s), script: s.script, tool: s.tool === 'no' ? 'no' : 'pickup', pos: ['X', 'Y', 'Z'].map(k => r.n(b, k, c)) }, c.self);
+    if (p.tool !== 'no') p.origin = s.origin || s.id;
+    r.fire('ev_start', { player: c.player, only: p }); r.fire('ev_clone', { player: c.player, only: p });
+  },
+  // tools
+  *tl_give(r, b, c) { const t = F(b).TOOL === 'me' ? c.self : r.parts.get(F(b).TOOL); for (const p of r.who(c)) r.give(p, t, true); },
+  *tl_take(r, b, c) { const id = F(b).TOOL === 'me' ? c.self?.id : F(b).TOOL; for (const p of r.who(c)) r.take(p, id); },
+  *tl_swing(r, b, c) { const n = Math.max(0, r.n(b, 'N', c)), reach = num(r.val(b, 'R', c), 8, 0, 100); for (const p of r.who(c)) if (!p.dead) r.swing(p, n, reach); },
+  *tl_bonk(r, b, c) { const n = num(r.val(b, 'N', c), 0, 0, 300), reach = num(r.val(b, 'R', c), 8, 0, 100); for (const p of r.who(c)) if (!p.dead && n) r.swing(p, 0, reach, n); },
+  *pl_knock(r, b, c) { const s = c.self, n = num(r.val(b, 'N', c), 0, 0, 300); if (s) for (const p of r.who(c)) if (!p.dead) r.fling(p, p.pos[0] - s.pos[0], p.pos[2] - s.pos[2], n); },
+  *tl_shoot(r, b, c) { const n = Math.max(0, r.n(b, 'N', c)); for (const p of r.who(c)) if (!p.dead) r.shoot(p, color(F(b).COLOR, '#ffe14d'), n); },
   // looks
+  *lo_dims(r, b, c) { if (c.self) { const s = ['X', 'Y', 'Z'].map(k => num(r.val(b, k, c), 1, 0.1, 2000)); c.self.home.size = [...s]; r.set(c.self, 'size', s); } },
+  *lo_fall(r, b, c) { if (c.self) { c.self.vy = 0; r.set(c.self, 'anchored', F(b).S !== 'fall'); } },
   *lo_color(r, b, c) { if (c.self) r.set(c.self, 'color', color(F(b).COLOR, '#ffffff')); },
   *lo_randcolor(r, b, c) { if (c.self) r.set(c.self, 'color', '#' + Math.floor(Math.random() * 0xffffff).toString(16).padStart(6, '0')); },
   *lo_material(r, b, c) { if (c.self) r.set(c.self, 'material', pick(F(b).M, MATERIALS)); },
@@ -376,6 +476,7 @@ const STATEMENTS = {
   *co_clone(r, b, c) {
     if (!c.self || r.clones >= MAX_CLONES) return;
     const s = c.self, p = r.addPart({ ...view(s), id: 'c' + r.nextId++, pos: [...s.pos], size: [...s.size], rot: [...s.rot], script: s.script });
+    if (p.tool !== 'no') { p.origin = s.origin || s.id; p.tool = 'pickup'; p.hidden = false; }
     p.clone = true; r.clones++; r.added.push(p);
     r.fire('ev_clone', { player: c.player, only: p });
   },
@@ -418,6 +519,9 @@ const VALUES = {
   op_not: (r, b, c) => !truthy(r.val(b, 'A', c)),
   mo_pos: (r, b, c) => c.self ? c.self.pos[AXIS[F(b).AXIS] ?? 1] : 0,
   pl_name: (r, b, c) => one(r, c)?.name ?? '',
+  pl_pos: (r, b, c) => one(r, c)?.pos[AXIS[F(b).AXIS] ?? 1] ?? 0,
+  tl_aim: (r, b, c) => { const p = one(r, c); return p ? (p.aim || p.pos)[AXIS[F(b).AXIS] ?? 1] : 0; },
+  tl_has: (r, b, c) => { const id = F(b).TOOL === 'me' ? c.self?.id : F(b).TOOL; return !!id && r.who(c).some(p => p.held === id); },
   pl_health: (r, b, c) => one(r, c)?.hp ?? 0,
   se_dist: (r, b, c) => { if (!c.self) return 9999; const { d } = r.nearest(c.self); return Math.min(9999, d); },
   se_touching: (r, b, c) => !!c.self && c.self.touching.size > 0,

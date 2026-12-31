@@ -54,7 +54,8 @@ export class Body {
       const g = this.ground, m = g.e.mesh, d = m.position.clone().sub(g.pos); if (d.length() < 5) this.pos.add(d);
     }
     this.ground = null;
-    const ctl = this.grounded ? 1 - Math.exp(-dt * 18) : 1 - Math.exp(-dt * 7);
+    this.knock = Math.max(0, (this.knock || 0) - dt); // just got bonked: slide, don't steer
+    const ctl = this.knock ? 1 - Math.exp(-dt * 0.7) : this.grounded ? 1 - Math.exp(-dt * 18) : 1 - Math.exp(-dt * 7);
     v.x += (wish.x - v.x) * ctl; v.z += (wish.z - v.z) * ctl;
     let jumped = false; if (jump && this.grounded) { v.y = jump; this.grounded = false; jumped = true; }
     v.y = Math.max(-180, v.y - this.gravity * dt);

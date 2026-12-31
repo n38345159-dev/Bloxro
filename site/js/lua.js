@@ -5,22 +5,25 @@ export const CALLS = {
   'me.move': ['mo_move', 'f:DIR:dir', 'v:N'], 'me.glide': ['mo_glide', 'f:DIR:dir', 'v:N', 'v:SECS'], 'me.turn': ['mo_spin', 'f:AXIS:axis', 'v:N'], 'me.chase': ['mo_chase', 'v:N'], 'me.goTo': ['mo_goto', 'v:X', 'v:Y', 'v:Z'], 'me.goHome': ['mo_home'],
   'me.randomColor': ['lo_randcolor'], 'me.hide': ['lo_hide'], 'me.show': ['lo_show'], 'me.copy': ['co_clone'], 'me.delete': ['co_delete'], 'me.checkpoint': ['pl_checkpoint'],
   'player.kill': ['pl_kill'], 'player.hurt': ['pl_damage', 'v:N'], 'player.heal': ['pl_heal', 'v:N'], 'player.launch': ['pl_launch', 'v:N'], 'player.teleport': ['pl_tp', 'p:TARGET'], 'player.say': ['pl_say', 't:TEXT'], 'player.win': ['ui_win'],
+  'player.give': ['tl_give', 'p:TOOL'], 'player.take': ['tl_take', 'p:TOOL'], 'player.swing': ['tl_swing', 'v:N', 'v:R'], 'player.bonk': ['tl_bonk', 'v:N', 'v:R'], 'player.knock': ['pl_knock', 'v:N'], 'player.shoot': ['tl_shoot', 'f:COLOR:#', 'v:N'],
+  'workspace.copy': ['wo_copy', 'p:P', 'v:X', 'v:Y', 'v:Z'], 'me.resize': ['lo_dims', 'v:X', 'v:Y', 'v:Z'],
   'screen.text': ['ui_text', 't:TEXT', 'f:AT:at'], 'screen.big': ['ui_big', 't:TEXT', 'v:SECS'], 'screen.clear': ['ui_clear'], 'sound.play': ['so_play', 'f:S:sound'], 'game.shout': ['ev_broadcast', 'f:MSG'], wait: ['co_wait', 'v:SECS'],
 };
 export const SETS = {
-  'me.color': ['lo_color', 'f:COLOR:#'], 'me.material': ['lo_material', 'f:M:mat'], 'me.size': ['lo_size', 'v:N'], 'me.seeThrough': ['lo_opacity', 'v:N'], 'me.solid': ['lo_solid', 'b:S:solid:ghost'], 'me.text': ['lo_label', 't:TEXT'],
+  'me.color': ['lo_color', 'f:COLOR:#'], 'me.material': ['lo_material', 'f:M:mat'], 'me.size': ['lo_size', 'v:N'], 'me.seeThrough': ['lo_opacity', 'v:N'], 'me.solid': ['lo_solid', 'b:S:solid:ghost'], 'me.text': ['lo_label', 't:TEXT'], 'me.falls': ['lo_fall', 'b:S:fall:still'],
   'player.speed': ['pl_speed', 'v:N'], 'player.jump': ['pl_jump', 'v:N'],
 };
 export const GETS = {
   'me.x': ['mo_pos', { AXIS: 'x' }], 'me.y': ['mo_pos', { AXIS: 'y' }], 'me.z': ['mo_pos', { AXIS: 'z' }], 'me.touched': ['se_touching', {}], 'me.distance': ['se_dist', {}],
+  'player.x': ['pl_pos', { AXIS: 'x' }], 'player.y': ['pl_pos', { AXIS: 'y' }], 'player.z': ['pl_pos', { AXIS: 'z' }], 'player.aimX': ['tl_aim', { AXIS: 'x' }], 'player.aimY': ['tl_aim', { AXIS: 'y' }], 'player.aimZ': ['tl_aim', { AXIS: 'z' }],
   'player.name': ['pl_name', {}], 'player.health': ['pl_health', {}], 'game.time': ['se_timer', {}], 'game.playerCount': ['se_count', {}],
 };
 export const HATS = {
-  'game.onStart': ['ev_start'], 'me.onTouch': ['ev_touch'], 'me.onClick': ['ev_click'], 'game.onKey': ['ev_key', 'f:KEY:key'], 'game.onJoin': ['ev_join'], 'game.onDeath': ['ev_died'], 'game.onHear': ['ev_msg', 'f:MSG'], 'me.onCopy': ['ev_clone'],
+  'game.onStart': ['ev_start'], 'me.onTouch': ['ev_touch'], 'me.onClick': ['ev_click'], 'game.onKey': ['ev_key', 'f:KEY:key'], 'game.onJoin': ['ev_join'], 'game.onDeath': ['ev_died'], 'game.onHear': ['ev_msg', 'f:MSG'], 'me.onCopy': ['ev_clone'], 'me.onUse': ['tl_use'], 'me.onHold': ['tl_equip'], 'me.onHit': ['ev_hit'], 'game.onBonk': ['ev_bonk'], 'game.onKO': ['ev_ko'],
 };
 const GUI_SETS = { text: ['gu_text', 't:TEXT'], color: ['gu_color', 'f:COLOR:#'], value: ['gu_bar', 'v:N'] };
 const NO_PLAYER = new Set(['ev_start', 'ev_clone', 'ev_msg']);
-const BOOL = new Set(['op_cmp', 'op_and', 'op_or', 'op_not', 'op_bool', 'se_touching', 'se_key']);
+const BOOL = new Set(['op_cmp', 'op_and', 'op_or', 'op_not', 'op_bool', 'se_touching', 'se_key', 'tl_has']);
 const KEYWORDS = new Set('and break do else elseif end false for function if in local nil not or repeat return then true until while'.split(' '));
 const byType = o => Object.fromEntries(Object.entries(o).map(([k, [t, ...a]]) => [t, [k, ...a]]));
 const callOf = byType(CALLS), setOf = byType(SETS), hatOf = byType(HATS), guiSetOf = byType(GUI_SETS);
@@ -53,6 +56,7 @@ export function toLua(script, names = { parts: [], guis: [] }) {
       case 'op_round': return [`math.round(${val(b, 'A')[0]})`, 9];
       case 'va_get': return [ref('vars', f.VAR || '?'), 9];
       case 'st_get': return [ref('player.stats', f.VAR || '?'), 9];
+      case 'tl_has': return [`player.holding(${args(b, ['p:TOOL'])})`, 9];
       case 'se_key': return [`game.keyDown(${quote(f.KEY)})`, 9];
     }
     const g = Object.entries(GETS).find(([, [t, w]]) => t === b.type && Object.entries(w).every(([k, v]) => f[k] === v));
@@ -77,6 +81,10 @@ export function toLua(script, names = { parts: [], guis: [] }) {
       else if (b.type === 'co_until') { const n = expr({ type: 'op_not', inputs: { A: b.inputs?.IF || {} } }); put(`while ${n[0]} do`); out.push(...sub(ind + 1, 'DO')); put('end'); }
       else if (b.type === 'co_waituntil') put(`repeat wait() until ${val(b, 'IF', 'false')[0]}`);
       else if (b.type === 'co_if' || b.type === 'co_ifelse') { put(`if ${val(b, 'IF', 'false')[0]} then`); out.push(...sub(ind + 1, 'DO')); if (b.type === 'co_ifelse') { put('else'); out.push(...sub(ind + 1, 'ELSE')); } put('end'); }
+      else if (b.type === 'wo_add') {
+        const inner = sub(ind + 1, 'DO'), a = `${quote(f.SHAPE)}, ${['X', 'Y', 'Z'].map(k => val(b, k)[0]).join(', ')}`;
+        if (inner.length) { put(`workspace.add(${a}, function(me)`); out.push(...inner); put('end)'); } else put(`workspace.add(${a})`);
+      }
       else if (b.type === 'co_stop') put('return');
     }
     return out;
@@ -92,7 +100,7 @@ export function toLua(script, names = { parts: [], guis: [] }) {
 
 // ---------- Lua -> blocks ----------
 export class LuaError extends Error { constructor(line, msg) { super(msg); this.line = line; } }
-const HINTS = { script: 'Use "me" for this block, like me.hide()', workspace: 'Use parts.Name for other blocks', print: 'Use screen.text("hi", "top") to show text', Instance: 'Use me.copy() to make copies', task: 'Just use wait(1)', self: 'Use "me" for this block' };
+const HINTS = { script: 'Use "me" for this block, like me.hide()', workspace: 'Use parts.Name for blocks you built, or workspace.add("box", 0, 10, 0) to make a new one', print: 'Use screen.text("hi", "top") to show text', Instance: 'Use workspace.add("box", 0, 10, 0) to make something new', task: 'Just use wait(1)', self: 'Use "me" for this block' };
 function lex(src) {
   const re = /(\s+)|--\[\[([\s\S]*?)(?:\]\]|$)|--[^\n]*|([A-Za-z_]\w*)|(0[xX][\da-fA-F]+|(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)|"((?:[^"\\\n]|\\[\s\S])*)"|'((?:[^'\\\n]|\\[\s\S])*)'|\[\[([\s\S]*?)\]\]|(\.\.=|\.\.|==|~=|!=|<=|>=|\+=|-=|\*=|\/=|[-+*/%<>=(){}[\],.:;])/y;
   const out = []; let line = 1, m;
@@ -163,9 +171,9 @@ function parse(src) {
 export function fromLua(src, names) {
   const tree = parse(src), vars = new Set(names.vars), stats = new Set(names.stats), newVars = [], newStats = [];
   const fail = (n, msg) => { throw new LuaError(n.line, msg); };
-  let alias = {}, uid = 0; const seed = Math.random().toString(36).slice(2, 7), id = () => `L${seed}${(uid++).toString(36)}`;
+  let alias = {}, newName = 'me', uid = 0; const seed = Math.random().toString(36).slice(2, 7), id = () => `L${seed}${(uid++).toString(36)}`;
   const B = (type, fields = {}, inputs = {}) => ({ type, id: id(), fields, inputs });
-  const norm = n => (n.p && alias[n.p[0]] ? [alias[n.p[0]], ...n.p.slice(1)] : n.p);
+  const norm = n => (n.p && alias[n.p[0]] === null ? fail(n, `Inside workspace.add, call the new thing "${newName}", not "me"`) : n.p && alias[n.p[0]] ? [alias[n.p[0]], ...n.p.slice(1)] : n.p);
   const lit = (kind, v) => ({ type: kind === 't' ? 'txt' : 'num', id: id(), fields: kind === 't' ? { TEXT: v ?? '' } : { NUM: v ?? 0 } });
   // walk everything first so a variable can be used above the line that makes it
   (function scan(n) {
@@ -200,6 +208,7 @@ export function fromLua(src, names) {
       if (nm === 'math.random') { count(2); return B('op_random', {}, { A: slot(n.args[0]), B: slot(n.args[1]) }); }
       if (nm === 'math.round') { count(1); return B('op_round', {}, { A: slot(n.args[0]) }); }
       if (nm === 'tostring' || nm === 'tonumber') { count(1); return expr(n.args[0]); }
+      if (nm === 'player.holding') { count(1); return fill(n, ['tl_has', 'p:TOOL'], n.args, nm); }
       if (nm === 'game.keyDown') { count(1); return B('se_key', { KEY: word(n.args[0], 'key', nm) }); }
       if (CALLS[nm] || HATS[nm]) fail(n, `${nm}() does something, so it can't be used as a value`); unknown(n, p);
     }
@@ -224,13 +233,13 @@ export function fromLua(src, names) {
       const [k, name, a, z] = s.split(':'), v = args[i];
       if (k === 'f') b.fields[name] = word(v, a, nm);
       else if (k === 'b') { if (v.k !== 'bool') fail(v, `${nm} must be true or false`); b.fields[name] = v.v ? a : z; }
-      else if (k === 'p') { const p = v.k === 'path' && norm(v); if (p && p.length === 1 && p[0] === 'me') b.fields[name] = 'me'; else { if (!p || p[0] !== 'parts' || p.length !== 2) fail(v, `${nm} needs a block, like parts.Finish or me`); const t = names.parts.find(x => x[0] === p[1]); if (!t) fail(v, `There's no block called "${p[1]}"`); b.fields[name] = t[1]; } }
+      else if (k === 'p') { const p = v.k === 'path' && norm(v); if (p && p.length === 1 && p[0] === 'me') b.fields[name] = 'me'; else { if (!p || p[0] !== 'parts' || p.length !== 2) fail(v, `${nm} needs a block, like parts.Finish or me`); const t = names.parts.find(x => x[0] === p[1]); if (!t) fail(v, `There's no block called "${p[1]}"`); if (name === 'TOOL' && t[2] === 'no') fail(v, `"${p[1]}" isn't a tool yet. Click it in Build and change "Tool"`); b.fields[name] = t[1]; } }
       else b.inputs[name] = slot(v, k);
     });
     return b;
   }
   const same = (a, b) => a.k === 'path' && b.k === 'path' && norm(a).join('\0') === norm(b).join('\0');
-  const uses = (n, v) => !!n && typeof n === 'object' && (Array.isArray(n) ? n.some(x => uses(x, v)) : (n.k === 'path' && n.p.length === 1 && n.p[0] === v) || ['a', 'b', 'c', 'e', 'v', 'z', 'to', 'args', 'fn'].some(k => uses(n[k], v)));
+  const uses = (n, v) => !!n && typeof n === 'object' && (Array.isArray(n) ? n.some(x => uses(x, v)) : (n.k === 'path' && n.p.length === 1 && n.p[0] === v) || ['a', 'b', 'c', 'e', 'v', 'z', 'to', 'args', 'fn', 'body'].some(k => uses(n[k], v)));
   const chain = l => l.reduceRight((next, b) => { if (next) b.next = { block: next }; return b; }, null);
   const into = l => { const b = chain(body(l)); return b ? { block: b } : undefined; };
   const inputs = o => Object.fromEntries(Object.entries(o).filter(([, v]) => v));
@@ -258,7 +267,7 @@ export function fromLua(src, names) {
         const s = GUI_SETS[p[2]]; if (!s) fail(n, `Screen things have: text, color, visible, value, move(x, y)`); const b = fill(n, s, [n.v], nm); b.fields.G = guiId(n, p[1], p[2] === 'value' ? 'bar' : null); return [b];
       }
       const isStat = p[0] === 'player' && p[1] === 'stats' && p.length === 3, isVar = p.length === 1 || (p[0] === 'vars' && p.length === 2);
-      if (['me', 'player', 'game', 'gui', 'parts', 'screen', 'sound', 'vars', 'math'].includes(nm)) fail(n, `"${nm}" is a special word. Pick another name`);
+      if (['me', 'player', 'game', 'gui', 'parts', 'screen', 'sound', 'vars', 'math', 'workspace'].includes(nm)) fail(n, `"${nm}" is a special word. Pick another name`);
       if (!isStat && !isVar) { if (GETS[nm]) fail(n, `You can read ${nm}, but you can't change it like that`); unknown(n, p); }
       const pre = isStat ? 'st' : 'va', VAR = p.at(-1), v = n.v;
       if (v.k === 'bin' && (v.op === '+' || v.op === '-') && same(v.a, n.to)) return [B(pre + '_change', { VAR }, { V: slot(v.op === '+' ? v.b : v.b.k === 'num' ? { ...v.b, v: -v.b.v } : { k: 'bin', op: '-', a: { k: 'num', v: 0, line: n.line }, b: v.b, line: n.line }) })];
@@ -266,6 +275,13 @@ export function fromLua(src, names) {
     }
     const c = n.e, p = c.fn.k === 'path' ? norm(c.fn) : fail(n, "You can't call that"), nm = p.join('.');
     if (p[0] === 'gui' && p[2] === 'move' && p.length === 3) { if (c.args.length !== 2) fail(n, 'move needs 2 things: move(x, y)'); return [B('gu_move', { G: guiId(n, p[1]) }, { X: slot(c.args[0]), Y: slot(c.args[1]) })]; }
+    if (nm === 'workspace.add') {
+      const f = c.args.at(-1)?.k === 'func' ? c.args.at(-1) : null, a = f ? c.args.slice(0, -1) : c.args;
+      if (a.length !== 4) fail(n, 'workspace.add needs a shape and where to put it, like workspace.add("box", 0, 10, 0)');
+      const b = B('wo_add', { SHAPE: word(a[0], 'shape', nm) }, { X: slot(a[1]), Y: slot(a[2]), Z: slot(a[3]) });
+      if (f) { const old = [alias, newName], name = f.params[0]; if (name) { alias = { ...alias, me: null, [name]: 'me' }; newName = name; } const d = into(f.body); [alias, newName] = old; if (d) b.inputs.DO = d; }
+      return [b];
+    }
     if (HATS[nm] || p[2] === 'onClick') fail(n, 'Events go on the outside, not inside other code');
     if (!CALLS[nm]) unknown(n, p); return [fill(n, CALLS[nm], c.args, nm)];
   }

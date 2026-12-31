@@ -40,6 +40,29 @@ To say hello with the player's name: `when a player joins` → `show text (join 
 
 Open the **Screen** tab, add a button, drag it where you want it, then click **Make it do something**. The blocks are in the *Screen* group.
 
+## Tools (swords, blasters, anything)
+
+In Studio, click **Sword**, **Blaster** or **Builder** under *Tools*. Or click any object you made and change **Tool** to *Everyone starts with it* or *Pick it up to get it*. Its code goes under `when a player uses me`. Players press 1-9 (or tap) to hold a tool, then click to use it.
+
+![Tools](docs/tools.png)
+
+**Send people flying:** use `BONK!` in a tool, or `knock player away from me` in any object. `when a player bonks someone` and `when a player knocks someone out` go in the Whole Game code. The **Flapjack Fling** starter game shows how it all fits together.
+
+## Making new things while the game runs
+
+The *World* blocks can create a new object or copy one you built. Inside `create a ... and tell it to`, "me" is the new object. In Lua:
+
+```lua
+workspace.add("ball", 0, 20, 0, function(me)
+  me.color = "#ff4757"
+  me.falls = true
+  wait(5)
+  me.delete()
+end)
+```
+
+A game can have 300 of these at once. After that, the oldest one disappears.
+
 ## Typing code (Lua)
 
 In the **Code** tab, click **Keyboard version** to see your blocks as Lua. Change it, then click **Block version** to go back. Tap **All the commands** to see everything you can type.

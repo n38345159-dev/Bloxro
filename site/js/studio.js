@@ -56,8 +56,8 @@ function addPart(p, at, lift = 0) {
 function removeSel() { const p = part(); if (!p) return; giz.detach(); world.remove(p.id); game.parts.splice(game.parts.indexOf(p), 1); select('game'); commit(); }
 const dup = () => { const p = part(); if (p) addPart(structuredClone(p), [p.pos[0] + (snapOn ? Math.ceil(p.size[0]) : p.size[0]), p.pos[1], p.pos[2]]); };
 const defaults = { box: ['Block', [4, 1, 4], '#2f9bff'], ball: ['Ball', [4, 4, 4], '#ff4757'], cylinder: ['Cylinder', [4, 4, 4], '#ff9a3d'], wedge: ['Ramp', [4, 3, 6], '#9b5de5'], spawn: ['Spawn', [8, 1, 8], '#ffffff'] };
-for (const s of SHAPES) { const [name, size, color] = defaults[s], b = el('button', '', $('shapes')); const i = el('i', '', b); i.style.cssText = `background:${s === 'spawn' ? '#ffb800' : color};border-radius:${s === 'ball' ? '50%' : s === 'cylinder' ? '6px/3px' : '3px'};${s === 'wedge' ? 'clip-path:polygon(0 100%,100% 0,100% 100%)' : ''}`; b.append(name); b.onclick = () => addPart({ shape: s, name, size, color }); }
-for (const f of PREFABS) { const b = el('button', '', $('prefabs')), p = f.make(); el('i', '', b).style.background = p.color; b.append(f.label); b.onclick = () => { if (f.stat && !game.stats.includes(f.stat)) game.stats.push(f.stat); addPart(f.make(), null, f.lift); }; }
+for (const s of SHAPES.filter(s => defaults[s])) { const [name, size, color] = defaults[s], b = el('button', '', $('shapes')); const i = el('i', '', b); i.style.cssText = `background:${s === 'spawn' ? '#ffb800' : color};border-radius:${s === 'ball' ? '50%' : s === 'cylinder' ? '6px/3px' : '3px'};${s === 'wedge' ? 'clip-path:polygon(0 100%,100% 0,100% 100%)' : ''}`; b.append(name); b.onclick = () => addPart({ shape: s, name, size, color }); }
+for (const f of PREFABS) { const b = el('button', '', $(f.tool ? 'toolfabs' : 'prefabs')), p = f.make(), ic = el('i', f.tool ? 'ti ti-' + p.shape : '', b); if (f.tool) ic.style.setProperty('--c', p.color); else ic.style.background = p.color; b.append(f.label); b.onclick = () => { if (f.stat && !game.stats.includes(f.stat)) game.stats.push(f.stat); addPart(f.make(), null, f.lift); }; }
 
 function select(id) {
   applyLua();
@@ -86,13 +86,14 @@ function showProps() {
   inp('Name', 'text', p.name, v => { p.name = ''; set('name', unique(v.slice(0, 36).trim() || 'Block')); }).maxLength = 36; inp('Color', 'color', p.color, v => set('color', v));
   if (p.shape !== 'spawn') drop('Made of', MATERIALS, p.material, v => set('material', v));
   for (const [k, t] of [['pos', 'Where'], ['size', 'Size'], ['rot', 'Turned']]) { const w = el('div', 'xyz', lab(t)); p[k].forEach((v, i) => { const n = el('input', '', w); n.type = 'number'; n.step = k === 'rot' ? 15 : 0.5; n.value = v; n.setAttribute('aria-label', `${t} ${'xyz'[i]}`); n.oninput = () => { const a = [...p[k]]; a[i] = k === 'size' ? Math.min(2000, Math.max(0.1, +n.value || 0.1)) : +n.value || 0; set(k, a); }; n.onchange = commit; }); }
+  const TL = { no: 'No', pickup: 'Pick it up to get it', start: 'Everyone starts with it' }; drop('Tool', Object.values(TL), TL[p.tool], v => { set('tool', Object.keys(TL).find(k => TL[k] === v)); setTimeout(showProps); });
   const o = inp('See-thru', 'range', 100 - p.opacity * 100, v => set('opacity', 1 - v / 100)); o.min = 0; o.max = 100;
-  inp('Label', 'text', p.label, v => set('label', v)).maxLength = 80; inp('Solid', 'checkbox', p.solid, v => set('solid', v)); inp('Falls', 'checkbox', !p.anchored, v => set('anchored', !v));
+  inp('Label', 'text', p.label, v => set('label', v)).maxLength = 80; if (p.tool === 'no') inp('Solid', 'checkbox', p.solid, v => set('solid', v)); inp('Falls', 'checkbox', !p.anchored, v => set('anchored', !v));
   const r = el('div', 'row', P); for (const [t, f] of [['Copy', dup], ['Look at', focusSel], ['Delete', removeSel]]) el('button', '', r, t).onclick = f;
 }
 
 // ---------- code blocks ----------
-env.vars = () => game?.vars || []; env.stats = () => game?.stats || []; env.parts = () => (game?.parts || []).map(p => [p.name, p.id]); env.guis = () => (game?.gui || []).map(g => [g.name, g.id, g.type]);
+env.vars = () => game?.vars || []; env.stats = () => game?.stats || []; env.parts = () => (game?.parts || []).map(p => [p.name, p.id]); env.tools = () => (game?.parts || []).filter(p => p.tool !== 'no').map(p => [p.name, p.id]); env.guis = () => (game?.gui || []).map(g => [g.name, g.id, g.type]);
 setup(); await document.fonts.load('900 16px Nunito');
 const small = matchMedia('(max-width: 860px), (max-height: 520px)').matches;
 const ws = Blockly.inject('blockly', { toolbox: toolbox(), theme: theme(), renderer: 'zelos', media: 'vendor/blockly/media/', trashcan: true, disable: false, comments: false, zoom: { controls: !small, pinch: true, wheel: true, startScale: 0.75, minScale: 0.3, maxScale: 2 }, grid: { spacing: 40, length: 2, colour: '#ccd8e8' }, move: { scrollbars: true, drag: true, wheel: false } });
@@ -117,9 +118,9 @@ for (const b of $('tabs').children) b.onclick = () => setMode(b.dataset.m);
 
 // ---------- keyboard version (Lua) ----------
 let typing = localStorage.getItem('bloxro.typing') === '1', luaT;
-const scriptOf = () => part() || game, luaNames = () => ({ parts: env.parts(), guis: env.guis(), vars: game.vars, stats: game.stats, lists: Object.fromEntries(Object.entries(LISTS).filter(([, l]) => Array.isArray(l)).map(([k, l]) => [k, l.map(x => x[1])])) });
+const scriptOf = () => part() || game, luaNames = () => ({ parts: (game?.parts || []).map(p => [p.name, p.id, p.tool]), guis: env.guis(), vars: game.vars, stats: game.stats, lists: Object.fromEntries(Object.entries(LISTS).filter(([, l]) => Array.isArray(l)).map(([k, l]) => [k, l.map(x => x[1])])) });
 const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
-const paint = s => s.replace(/(--\[\[[\s\S]*?(?:\]\]|$)|--[^\n]*)|("(?:[^"\\\n]|\\.)*"?|'(?:[^'\\\n]|\\.)*'?)|\b(and|do|else|elseif|end|false|for|function|if|local|not|or|repeat|return|then|true|until|while)\b|\b(me|player|game|screen|gui|sound|parts|vars|wait|math)\b|\b(\d+\.?\d*)\b|([&<])/g, (m, c, q, k, b, n) => (c ? `<i class="c">${esc(m)}</i>` : q ? `<i class="q">${esc(m)}</i>` : k ? `<i class="k">${m}</i>` : b ? `<i class="b">${m}</i>` : n ? `<i class="n">${m}</i>` : esc(m)));
+const paint = s => s.replace(/(--\[\[[\s\S]*?(?:\]\]|$)|--[^\n]*)|("(?:[^"\\\n]|\\.)*"?|'(?:[^'\\\n]|\\.)*'?)|\b(and|do|else|elseif|end|false|for|function|if|local|not|or|repeat|return|then|true|until|while)\b|\b(me|player|game|screen|gui|sound|parts|vars|workspace|wait|math)\b|\b(\d+\.?\d*)\b|([&<])/g, (m, c, q, k, b, n) => (c ? `<i class="c">${esc(m)}</i>` : q ? `<i class="q">${esc(m)}</i>` : k ? `<i class="k">${m}</i>` : b ? `<i class="b">${m}</i>` : n ? `<i class="n">${m}</i>` : esc(m)));
 function check() { try { const r = fromLua($('luaText').value, luaNames()); drawLua(); return r; } catch (e) { if (!(e.line > 0)) throw e; drawLua(e); return null; } }
 function drawLua(err) {
   const v = $('luaText').value, n = v.split('\n').length; $('luaHi').innerHTML = paint(v) + '\n'; $('luaNum').innerHTML = Array.from({ length: n }, (_, i) => (err && err.line === i + 1 ? `<b>${i + 1}</b>` : i + 1)).join('\n');
@@ -151,11 +152,12 @@ $('luaText').onkeydown = e => {
   if (e.key === 'Tab') { e.preventDefault(); type('  '); } else if (e.key === 'Enter' && !e.ctrlKey) { e.preventDefault(); type('\n' + line.match(/^\s*/)[0] + (/(\bdo|\bthen|\belse|\brepeat|function\s*\([^)]*\))\s*$/.test(line) ? '  ' : '')); }
 };
 { // tap-to-insert list, made from the same table the translator uses
-  const eg = { 'f:DIR:dir': '"up"', 'f:AXIS:axis': '"y"', 'f:KEY:key': '"e"', 'f:AT:at': '"top"', 'f:S:sound': '"coin"', 'f:MSG': '"go!"', 'f:M:mat': '"neon"', 'f:COLOR:#': '"#ff4757"', 't:TEXT': '"Hello!"', 'v:SECS': '2', 'v:X': '0', 'v:Y': '5', 'v:Z': '0', 'b:S:solid:ghost': 'true', 'p:TARGET': 'me' }, ex = a => a.map(x => eg[x] || '10').join(', ');
+  const eg = { 'f:DIR:dir': '"up"', 'f:AXIS:axis': '"y"', 'f:KEY:key': '"e"', 'f:AT:at': '"top"', 'f:S:sound': '"coin"', 'f:MSG': '"go!"', 'f:M:mat': '"neon"', 'f:COLOR:#': '"#ff4757"', 't:TEXT': '"Hello!"', 'v:SECS': '2', 'v:X': '0', 'v:Y': '5', 'v:Z': '0', 'b:S:solid:ghost': 'true', 'p:TARGET': 'me', 'p:TOOL': 'parts.Sword', 'p:P': 'parts.Block', 'v:R': '8' }, ex = a => a.map(x => eg[x] || '10').join(', ');
   const say = t => DEFS.find(d => d[0] === t)?.[3].replace(/\{\w+=~?"?([^"}]*)"?\}/g, '$1').replace(/\{[^}]*\}/g, '…') || '';
   const groups = [['Events', Object.entries(HATS).map(([k, [t, ...a]]) => [`${k}(${ex(a)}${a.length ? ', ' : ''}function(${['ev_start', 'ev_msg', 'ev_clone'].includes(t) ? '' : 'player'})\n  \nend)`, say(t)]).concat([['gui.Button.onClick(function(player)\n  \nend)', 'when button clicked']])],
     ['Do things', Object.entries(CALLS).map(([k, [t, ...a]]) => [`${k}(${ex(a)})`, say(t)])], ['Change things', Object.entries(SETS).map(([k, [t, ...a]]) => [`${k} = ${ex(a)}`, say(t)]).concat([['gui.Name.text = "Hello!"', 'set screen text'], ['gui.Name.visible = false', 'hide / show'], ['gui.Bar.value = 50', 'fill a bar'], ['gui.Name.color = "#ff4757"', 'set color'], ['gui.Name.move(50, 50)', 'move on screen'], ['score = 0', 'a variable everyone shares'], ['player.stats.Coins = player.stats.Coins + 1', 'leaderboard score']])],
-    ['Know things', Object.entries(GETS).map(([k, [t]]) => [k, say(t)]).concat([['game.keyDown("e")', 'key is down?'], ['math.random(1, 10)', 'random number'], ['math.round(1.5)', 'round'], ['"hello! my name is " .. player.name', 'join text']])],
+    ['Know things', Object.entries(GETS).map(([k, [t]]) => [k, say(t)]).concat([['player.holding(parts.Sword)', 'player is holding it?'], ['game.keyDown("e")', 'key is down?'], ['math.random(1, 10)', 'random number'], ['math.round(1.5)', 'round'], ['"hello! my name is " .. player.name', 'join text']])],
+    ['Make new things', [['workspace.add("box", 0, 20, 0, function(me)\n  me.color = "#ff4757"\n  me.falls = true\n  wait(5)\n  me.delete()\nend)', 'create a block'], ['workspace.copy(parts.Block, 0, 10, 0)', 'copy something you built'], ['workspace.add("ball", player.aimX, player.aimY + 2, player.aimZ)', 'create it where they clicked']]],
     ['Loops and ifs', [['for i = 1, 10 do\n  \nend', 'repeat 10 times'], ['while true do\n  wait(1)\nend', 'forever'], ['if player.health < 50 then\n  \nelse\n  \nend', 'if / else'], ['repeat wait() until me.touched', 'wait until']]]];
   for (const [g, list] of groups) { el('b', '', $('luaList'), g); for (const [code, why] of list) { const b = el('button', '', $('luaList')); el('code', '', b, code.split('\n')[0] + (code.includes('\n') ? ' …' : '')); el('small', '', b, why); b.onclick = () => { const t = $('luaText'); t.focus(); const at = t.selectionStart, ind = t.value.slice(0, at).split('\n').at(-1).match(/^\s*/)[0]; document.execCommand('insertText', false, code.replace(/\n/g, '\n' + ind)); }; } }
 }
