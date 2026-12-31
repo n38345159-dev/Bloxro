@@ -45,13 +45,14 @@ test('copied tools can be picked up once; own copies too', () => {
   r.message('b', { t: 'use', at: [1, 1, 1] }); run(r, 0.2);
 });
 test('helpful Lua mistakes', () => {
+  for (const [src, word] of [['me.onTouch(function(player) player.setCheckpoint() end)', 'me.checkpoint'], ['me.Hide()', 'me.hide'], ['script.Parent.Transparency = 1', 'me.seeThrough'], ['local d = game:GetService("DataStoreService")', 'player.data'], ['me.onTuch(function(player) end)', 'me.onTouch'], ['me.touched(function(player) end)', 'me.onTouch'], ['me.onTouch(function(player) player.kil() end)', 'player.kill'], ['me.onTouch(function(player) player.saveGame() end)', 'player.save']]) assert.throws(() => lua(src), e => e instanceof LuaError && e.message.includes(word) || assert.fail(src + ' :: ' + e.message));
   for (const [src, re] of [['workspace.add("box", 1, 2)', /shape and where/], ['workspace.add("cat", 1, 2, 3)', /Try: box/], ['workspace.add("box", 1, 2, 3, function(b)\n me.hide() end)', /call the new thing "b"/], ['me.onUse(function(player) player.give(parts.Rock) end)', /isn't a tool/], ['Instance.new("Part")', /workspace\.add/]])
     assert.throws(() => lua(src, [['Rock', 'k', 'no']]), e => e instanceof LuaError && re.test(e.message) || assert.fail(src + ' :: ' + e.message));
 });
 test('arena and tool prefabs work: builder builds where you aim', () => {
   const { r, out } = start(TEMPLATES.arena.make()); r.join('a', 'Al'); const p = r.players.get('a'), id = n => r.game.parts.find(q => q.name === n).id; assert.equal(p.tools.length, 2);
   r.message('a', { t: 'equip', id: id('Builder') }); r.message('a', { t: 'use', at: [10, 0, 10] }); run(r, 0.2); assert.ok([...r.parts.values()].some(q => q.clone && q.shape === 'box' && q.pos[0] === 10 && q.pos[1] === 2)); run(r, 40);
-  assert.ok(![...r.parts.values()].some(q => q.clone && q.shape === 'box')); assert.ok([...r.parts.values()].filter(q => q.clone).length < 15); assert.ok(out.length); assert.equal(PREFABS.filter(f => f.tool).length, 3);
+  assert.ok(![...r.parts.values()].some(q => q.clone && q.shape === 'box')); assert.ok([...r.parts.values()].filter(q => q.clone).length < 15); assert.ok(out.length); assert.deepEqual(PREFABS.filter(f => f.cat === 'tool').map(f => f.key), ['sword', 'blaster', 'builder', 'pan', 'wand', 'soda']);
 });
 test('a coin standing on its edge lands on the floor, not in it', () => {
   const { r } = start({ parts: [floor, { id: 'c', shape: 'cylinder', size: [3, 0.6, 3], rot: [90, 0, 0], pos: [0, 9, 0], anchored: false }] }); run(r, 2); assert.ok(Math.abs(r.parts.get('c').pos[1] - 1.5) < 0.01);

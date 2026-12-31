@@ -1,7 +1,9 @@
 // All sounds are made with math - no audio files needed.
-let ctx, vol = +(localStorage.getItem('bloxro.vol') ?? 0.6);
+import { settings, change } from './settings.js';
+let ctx;
 export const SOUNDS = ['coin', 'jump', 'boing', 'ouch', 'ding', 'win', 'pop', 'boom', 'laser', 'sad'];
-export const volume = v => { if (v !== undefined) { vol = v; localStorage.setItem('bloxro.vol', v); } return vol; };
+const vol = { valueOf: () => settings.vol }; // always the newest setting
+export const volume = v => { if (v !== undefined) change('vol', v); return settings.vol; };
 function tone(f0, f1, at, len, type = 'square', g = 0.16) {
   const o = ctx.createOscillator(), a = ctx.createGain(), t = ctx.currentTime + at;
   o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + len);
@@ -12,7 +14,7 @@ function noise(len, g) {
   const s = ctx.createBufferSource(), a = ctx.createGain(), f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 700; a.gain.value = g * vol; s.buffer = b; s.connect(f).connect(a).connect(ctx.destination); s.start();
 }
 export function play(name) {
-  if (!vol) return;
+  if (!settings.vol) return;
   try { ctx ||= new AudioContext(); if (ctx.state === 'suspended') ctx.resume(); } catch { return; }
   ({
     coin: () => { tone(988, 988, 0, 0.08); tone(1319, 1319, 0.08, 0.3); }, jump: () => tone(260, 560, 0, 0.14, 'triangle', 0.14), boing: () => { tone(140, 620, 0, 0.18, 'sine', 0.4); tone(620, 240, 0.18, 0.2, 'sine', 0.3); },
