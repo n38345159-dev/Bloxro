@@ -83,6 +83,7 @@ test('server: publish, ownership, multiplayer, no file leaks', async () => {
     assert.ok(!(await fetch(`${u}/api/games/${post.id}`, { headers: h('b') }).then(r => r.json())).game);
     assert.equal((await fetch(`${u}/api/games/${post.id}`, { method: 'DELETE', headers: h('b') })).status, 403);
     for (const p of ['/..%2fpackage.json', '/shared/..%2fpackage.json', '/downloads/..%2fdata']) assert.equal((await fetch(u + p)).status, 404, p);
+    const kinds = new Set(); for (const f of fs.readdirSync(new URL('../public/', import.meta.url), { recursive: true })) { const k = path.extname(f); if (!k || kinds.has(k)) continue; kinds.add(k); const r = await fetch(`${u}/${f.replaceAll(path.sep, '/')}`); assert.equal(r.status, 200, f); assert.ok(!/octet-stream/.test(r.headers.get('content-type')), `the browser is told what ${k} is`); }
     const join = name => new Promise(ok => { const ws = new WebSocket(u.replace('http', 'ws') + '/ws'), got = []; ws.on('open', () => ws.send(JSON.stringify({ t: 'hello', game: post.id, name }))); ws.on('message', d => { const m = JSON.parse(d); got.push(m); if (m.t === 'welcome') ok({ ws, got }); }); });
     const a = await join('Al'), b = await join('Bo');
     b.ws.send(JSON.stringify({ t: 'chat', text: 'hi!' })); await new Promise(r => setTimeout(r, 1000));

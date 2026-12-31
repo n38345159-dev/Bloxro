@@ -20,7 +20,7 @@ const VERSION = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf
 const ROOM_SIZE = 12;
 const MIME = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json',
-  '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.webmanifest': 'application/manifest+json',
+  '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.webmanifest': 'application/manifest+json',
   '.exe': 'application/octet-stream', '.mp3': 'audio/mpeg', '.ico': 'image/x-icon', '.gif': 'image/gif', '.cur': 'image/x-icon',
 };
 // url prefix -> folder. Nothing outside these folders is ever served.
@@ -138,7 +138,7 @@ export function startServer({ port = 3000, dataDir = path.join(ROOT, 'data'), ho
     }
     if (parts[2] === 'save') { // my own saved progress, and the best players ever
       const saves = savesOf(g.id), me = key.length < 20 ? null : hash(key);
-      if (req.method === 'DELETE') { for (const r of rooms.get(g.id) || []) for (const p of r.room.players.values()) if (p.key === me) r.room.wipe(p); saves.drop(me); return json(200, { ok: true }); }
+      if (req.method === 'DELETE') { if (!me) return json(400, { error: 'Missing key' }); for (const r of rooms.get(g.id) || []) for (const p of r.room.players.values()) if (p.key === me) r.room.wipe(p); saves.drop(me); return json(200, { ok: true }); }
       return json(200, saves.card(g.game, me));
     }
     if (req.method === 'GET') {
