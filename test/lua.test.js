@@ -4,11 +4,11 @@ import { toLua, fromLua, LuaError } from '../public/js/lua.js';
 import { TEMPLATES, PREFABS } from '../shared/templates.js';
 import { Room, SUPPORTED } from '../shared/room.js';
 const bare = s => JSON.stringify(s, (k, v) => (['id', 'x', 'y', 'shadow'].includes(k) && typeof v !== 'object' ? undefined : v));
-const names = g => ({ parts: g.parts.map(p => [p.name, p.id]), guis: (g.gui || []).map(x => [x.name, x.id, x.type]), vars: g.vars, stats: g.stats });
+const names = g => ({ parts: g.parts.map(p => [p.name, p.id]), guis: (g.gui || []).map(x => [x.name, x.id, x.type]), vars: g.vars, stats: g.stats, data: g.data || [] });
 const none = { parts: [['Finish', 'f1']], guis: [['Shop', 'g1', 'button'], ['Fuel', 'g2', 'bar']], vars: [], stats: [] };
 test('every ready-made script survives blocks -> Lua -> blocks', () => {
   let n = 0;
-  for (const g of [...Object.values(TEMPLATES).map(t => t.make()), ...PREFABS.map(p => ({ parts: [p.make()], vars: [], stats: ['Coins', 'Stage', 'Wins'] }))]) for (const o of [g, ...g.parts]) {
+  for (const g of [...Object.values(TEMPLATES).map(t => t.make()), ...PREFABS.map(p => ({ parts: p.make(), vars: [], stats: p.stats || [], data: [] }))]) for (const o of [g, ...g.parts]) {
     if (!o.script) continue; n++; const lua = toLua(o.script, names(g)), back = fromLua(lua, names(g)).script;
     assert.equal(toLua(back, names(g)), lua); const cut = x => bare(x).replace(/"shadow":\{[^{}]*(\{[^{}]*\})?[^{}]*\},?/g, '').replace(/"(fields|inputs)":\{\},?/g, '').replace(/,}/g, '}');
     assert.equal(cut(back), cut(o.script), lua);

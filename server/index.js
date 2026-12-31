@@ -7,6 +7,7 @@ import crypto from 'node:crypto';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { WebSocketServer } from 'ws';
 import { Room, cleanGame, cleanName, TICK } from '../shared/room.js';
+import { Saves } from '../shared/saves.js';
 import { TEMPLATES } from '../shared/templates.js';
 import { filterText } from './filter.js';
 
@@ -19,7 +20,7 @@ const VERSION = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf
 const ROOM_SIZE = 12;
 const MIME = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json',
-  '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.webmanifest': 'application/manifest+json',
+  '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.webmanifest': 'application/manifest+json',
   '.exe': 'application/octet-stream', '.mp3': 'audio/mpeg', '.ico': 'image/x-icon', '.gif': 'image/gif', '.cur': 'image/x-icon',
 };
 // url prefix -> folder. Nothing outside these folders is ever served.
@@ -37,8 +38,8 @@ export function lanUrls(port) {
 }
 
 export function startServer({ port = 3000, dataDir = path.join(ROOT, 'data'), host = '0.0.0.0', quiet = false } = {}) {
-  const gamesDir = path.join(dataDir, 'games');
-  fs.mkdirSync(gamesDir, { recursive: true });
+  const gamesDir = path.join(dataDir, 'games'), savesDir = path.join(dataDir, 'saves');
+  for (const d of [gamesDir, savesDir]) fs.mkdirSync(d, { recursive: true });
   const games = new Map();
   for (const [id, t] of Object.entries(TEMPLATES)) {
     if (t.starter) games.set(id, { id, author: 'Bloxro', starter: true, visits: 0, likes: [], updated: 0, game: cleanGame(t.make()) });
@@ -57,13 +58,31 @@ export function startServer({ port = 3000, dataDir = path.join(ROOT, 'data'), ho
     if (g.starter) write(statsFile, Object.fromEntries([...games.values()].filter(x => x.starter).map(x => [x.id, { visits: x.visits, likes: x.likes }])));
     else write(path.join(gamesDir, g.id + '.json'), g);
   };
-  const saveDirty = () => { for (const g of dirty) if (games.get(g.id) === g) save(g); dirty.clear(); };
+  // players' saved progress: one file per game, kept in memory while somebody uses it
+  const progress = new Map(), saveFile = id => path.join(savesDir, id + '.json');
+  const savesOf = id => {
+    let p = progress.get(id);
+    if (!p) {
+      let data = null;
+      try { data = JSON.parse(fs.readFileSync(saveFile(id), 'utf8')); } catch (e) { if (e.code !== 'ENOENT') { console.error('Broken save file, starting fresh and keeping a copy:', id, e.message); try { fs.copyFileSync(saveFile(id), saveFile(id) + '.broken'); } catch { /* nothing to keep */ } } }
+      p = { dirty: false, used: Date.now(), saves: new Saves(data, () => { p.dirty = true; }) }; progress.set(id, p);
+    }
+    p.used = Date.now(); return p.saves;
+  };
+  const saveDirty = () => {
+    for (const g of dirty) if (games.get(g.id) === g) save(g);
+    dirty.clear();
+    for (const [id, p] of progress) {
+      if (p.dirty) { p.dirty = false; try { write(saveFile(id), p.saves); } catch (e) { p.dirty = true; console.error("Couldn't write saves for", id, e.message); } }
+      else if (!rooms.has(id) && Date.now() - p.used > 60000) progress.delete(id);
+    }
+  };
 
   const rooms = new Map(); // gameId -> [{room, sockets}]
   const online = id => (rooms.get(id) || []).reduce((n, r) => n + r.room.players.size, 0);
   const meta = (g, key) => ({
     id: g.id, name: g.game.name, desc: g.game.desc, author: g.author, visits: g.visits, likes: g.likes.length, starter: !!g.starter,
-    online: online(g.id), updated: g.updated, liked: !!key && g.likes.includes(hash(key)), mine: !!key && g.owner === hash(key),
+    online: online(g.id), updated: g.updated, saves: g.game.save.length > 0 || g.game.data.length > 0, liked: !!key && g.likes.includes(hash(key)), mine: !!key && g.owner === hash(key),
     thumb: g.starter ? `img/${g.id}.jpg` : `api/games/${g.id}/thumb.jpg?v=${g.updated}`,
   });
 
@@ -117,6 +136,11 @@ export function startServer({ port = 3000, dataDir = path.join(ROOT, 'data'), ho
       if (i < 0) g.likes.push(h); else g.likes.splice(i, 1);
       dirty.add(g); return json(200, meta(g, key));
     }
+    if (parts[2] === 'save') { // my own saved progress, and the best players ever
+      const saves = savesOf(g.id), me = key.length < 20 ? null : hash(key);
+      if (req.method === 'DELETE') { if (!me) return json(400, { error: 'Missing key' }); for (const r of rooms.get(g.id) || []) for (const p of r.room.players.values()) if (p.key === me) r.room.wipe(p); saves.drop(me); return json(200, { ok: true }); }
+      return json(200, saves.card(g.game, me));
+    }
     if (req.method === 'GET') {
       const mine = !!key && g.owner === hash(key);
       return json(200, { ...meta(g, key), ...(mine || g.starter ? { game: g.game } : {}) }); // only the maker sees the code
@@ -124,6 +148,7 @@ export function startServer({ port = 3000, dataDir = path.join(ROOT, 'data'), ho
     if (req.method === 'DELETE') {
       if (!g.owner || g.owner !== hash(key)) return json(403, { error: 'Only the person who made this game can delete it.' });
       games.delete(g.id); fs.rmSync(path.join(gamesDir, g.id + '.json'), { force: true });
+      progress.delete(g.id); fs.rmSync(saveFile(g.id), { force: true });
       return json(200, { ok: true });
     }
     json(405, { error: 'Nope' });
@@ -178,12 +203,12 @@ export function startServer({ port = 3000, dataDir = path.join(ROOT, 'data'), ho
       inst = list.find(r => r.room.players.size < ROOM_SIZE);
       if (!inst) {
         const sockets = new Map();
-        inst = { sockets, room: new Room(structuredClone(g.game), (pid, msg) => { const s = sockets.get(pid); if (s?.readyState === 1 && s.bufferedAmount < 4e6) s.send(JSON.stringify(msg)); }) };
+        inst = { sockets, room: new Room(structuredClone(g.game), (pid, msg) => { const s = sockets.get(pid); if (s?.readyState === 1 && s.bufferedAmount < 4e6) s.send(JSON.stringify(msg)); }, { saves: savesOf(g.id) }) };
         inst.room.filter = filterText;
         list.push(inst);
       }
       inst.sockets.set(id, ws);
-      inst.room.join(id, filterText(cleanName(m.name)), m.avatar);
+      inst.room.join(id, filterText(cleanName(m.name)), m.avatar, typeof m.key === 'string' && m.key.length >= 20 ? hash(m.key) : null);
       g.visits++; dirty.add(g);
     });
     ws.on('close', () => {
@@ -207,11 +232,13 @@ export function startServer({ port = 3000, dataDir = path.join(ROOT, 'data'), ho
       }
     }, 1000 / 60),
     setInterval(() => { for (const ws of wss.clients) { if (!ws.alive) ws.terminate(); else { ws.alive = false; ws.ping(); } } }, 20000),
-    setInterval(saveDirty, 10000), setInterval(() => hits.clear(), 60000),
+    setInterval(saveDirty, 5000), setInterval(() => hits.clear(), 60000),
   ];
 
   const close = () => new Promise(ok => {
-    timers.forEach(clearInterval); saveDirty();
+    timers.forEach(clearInterval);
+    for (const l of rooms.values()) for (const r of l) try { r.room.saveAll(); } catch (e) { console.error(e); }
+    saveDirty();
     for (const ws of wss.clients) ws.terminate();
     server.close(ok); server.closeAllConnections();
   });

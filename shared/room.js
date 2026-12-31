@@ -3,13 +3,24 @@
 // Drag-and-drop scripts are *interpreted* from their block data, never turned
 // into real JavaScript, so a game somebody else made can't run code on your PC.
 
+import { Saves, newRecord, setIn } from './saves.js';
+
 export const TICK = 1 / 30;
-export const SHAPES = ['box', 'ball', 'cylinder', 'wedge', 'spawn', 'sword', 'blaster', 'pan'];
+export const SHAPES = ['box', 'ball', 'cylinder', 'wedge', 'spawn', 'sword', 'blaster', 'pan', 'npc'];
+export const LOOKS = ['friend', 'zombie', 'robot', 'king', 'wizard', 'chef', 'cat', 'devil']; // who an npc (a character that isn't a player) is
 export const TOOL = ['no', 'pickup', 'start']; // not a tool / pick it up in the world / everyone starts with it
-export const MATERIALS = ['plastic', 'neon', 'glass', 'wood', 'grass', 'brick', 'ice'];
-export const SKIES = ['day', 'sunset', 'night', 'space', 'candy'];
-export const HATS = ['none', 'cap', 'crown', 'horns', 'cone', 'tophat', 'antenna'];
-export const FACES = ['smile', 'cool', 'silly', 'wow', 'sleepy'];
+export const MATERIALS = ['plastic', 'neon', 'glass', 'wood', 'grass', 'brick', 'ice', 'metal', 'stone', 'tiles', 'sand', 'snow', 'cloth', 'water', 'lava'];
+export const SKIES = ['day', 'morning', 'sunset', 'night', 'storm', 'space', 'candy', 'aurora'];
+export const WEATHER = ['none', 'rain', 'snow', 'leaves', 'petals', 'fireflies', 'embers'];
+export const EFFECTS = ['none', 'sparkles', 'fire', 'smoke', 'hearts', 'bubbles', 'magic']; // stuck to an object
+export const BURSTS = ['stars', 'confetti', 'smoke', 'hearts', 'boom', 'splash', 'coins', 'magic']; // one puff
+// buddy parts
+export const HATS = ['none', 'cap', 'crown', 'horns', 'cone', 'tophat', 'antenna', 'beanie', 'ears', 'halo', 'headphones', 'propeller', 'wizard', 'bow', 'chef'];
+export const FACES = ['smile', 'cool', 'silly', 'wow', 'sleepy', 'grin', 'wink', 'grumpy', 'love', 'robot'];
+export const HAIRS = ['none', 'short', 'spiky', 'long', 'bun', 'curly', 'mohawk'];
+export const SHIRTS = ['plain', 'stripes', 'star', 'heart', 'bolt', 'hoodie', 'overalls', 'tuxedo'];
+export const BACKS = ['none', 'cape', 'wings', 'backpack', 'jetpack', 'tail'];
+export const EMOTES = ['wave', 'dance', 'cheer', 'sit', 'spin', 'laugh'];
 export const GUI_TYPES = ['text', 'button', 'bar', 'box'];
 const MAX_PARTS = 2000, MAX_CLONES = 300, MAX_THREADS = 800, MAX_TEXT = 300;
 
@@ -29,6 +40,7 @@ export function cleanAvatar(a) {
   return {
     skin: color(a.skin, '#ffcc88'), shirt: color(a.shirt, '#2f80ff'), pants: color(a.pants, '#2b2d42'),
     face: pick(a.face, FACES), hat: pick(a.hat, HATS), hatColor: color(a.hatColor, '#ff4d5e'),
+    hair: pick(a.hair, HAIRS), hairColor: color(a.hairColor, '#5a3a22'), top: pick(a.top, SHIRTS), back: pick(a.back, BACKS), backColor: color(a.backColor, '#7a4dff'),
   };
 }
 export const cleanName = n => str(n, 20).replace(/[^\p{L}\p{N}_ -]/gu, '').trim() || 'Guest';
@@ -42,6 +54,7 @@ function cleanPart(p, i) {
     pos: vec(p.pos, [0, 0, 0]), size: vec(p.size, [4, 1, 4], 0.1, 2000), rot: vec(p.rot, [0, 0, 0]),
     color: color(p.color, '#a0a4b0'), material: pick(p.material, MATERIALS), opacity: num(p.opacity, 1, 0, 1),
     solid: p.solid !== false, anchored: p.anchored !== false, tool: pick(p.tool, TOOL), label: str(p.label, 80),
+    fx: pick(p.fx, EFFECTS), light: num(p.light, 0, 0, 60), ...(p.shape === 'npc' ? { look: pick(p.look, LOOKS) } : {}), ...(p.group ? { group: str(p.group, 40) } : {}),
     script: p.script && typeof p.script === 'object' ? p.script : null, ...bad(p),
   };
 }
@@ -53,11 +66,12 @@ export function cleanGui(g, i = 0) {
 export function cleanGame(g) {
   g = g && typeof g === 'object' ? g : {};
   const s = g.settings || {}, seen = new Set();
-  const names = l => (Array.isArray(l) ? l : []).slice(0, 50).map(n => str(n, 24)).filter(Boolean);
+  const names = l => [...new Set((Array.isArray(l) ? l : []).slice(0, 50).map(n => str(n, 24)).filter(Boolean))];
+  const vars = names(g.vars), stats = names(g.stats), canSave = saveable({ vars, stats });
   return {
     name: str(g.name, 50).trim() || 'My Game', desc: str(g.desc, 400),
-    settings: { sky: pick(s.sky, SKIES), gravity: num(s.gravity, 100, 5, 400), speed: num(s.speed, 16, 0, 100), jump: num(s.jump, 50, 0, 200) },
-    vars: names(g.vars), stats: names(g.stats),
+    settings: { sky: pick(s.sky, SKIES), weather: pick(s.weather, WEATHER), gravity: num(s.gravity, 100, 5, 400), speed: num(s.speed, 16, 0, 100), jump: num(s.jump, 50, 0, 200) },
+    vars, stats, data: names(g.data), save: [...new Set(Array.isArray(g.save) ? g.save : [])].filter(k => canSave.includes(k)),
     script: g.script && typeof g.script === 'object' ? g.script : null, ...bad(g),
     parts: (Array.isArray(g.parts) ? g.parts : []).slice(0, MAX_PARTS).map(cleanPart)
       .filter(p => !seen.has(p.id) && seen.add(p.id)),
@@ -65,15 +79,19 @@ export function cleanGame(g) {
   };
 }
 
+// Everything a game can remember by itself: players' scores, checkpoint and tools, and variables everyone shares.
+export const saveable = g => [...g.stats.map(s => 'stat:' + s), 'checkpoint', 'tools', ...g.vars.map(v => 'var:' + v)];
+
 // What a browser needs to draw a part (no scripts).
-const view = ({ script, luaBad, home, vy, touching, clone, origin, fly, ...p }) => p;
+const view = ({ script, luaBad, home, vy, touching, clone, origin, fly, group, ...p }) => p;
 const toolView = p => ({ id: p.id, name: p.name, shape: p.shape, size: p.size, rot: p.rot, color: p.color, material: p.material, opacity: p.opacity });
 const MAX_TOOLS = 9;
 
 export class Room {
-  constructor(game, send) {
+  constructor(game, send, { saves = new Saves() } = {}) {
     this.game = cleanGame(game);
     this.send = send;
+    this.saves = saves; this.keep = new Set(this.game.save); this.saveAt = 0;
     this.players = new Map();
     this.parts = new Map();
     this.threads = [];
@@ -102,10 +120,10 @@ export class Room {
   give(p, part, hold = false) {
     const t = part && this.parts.get(part.origin || part.id);
     if (!t || t.tool === 'no' || p.tools.includes(t.id) || p.tools.length >= MAX_TOOLS) return false;
-    p.tools.push(t.id); this.sendTools(p); if (hold && !p.held) this.hold(p, t.id);
+    p.tools.push(t.id); this.sendTools(p); if (hold && !p.held) this.hold(p, t.id); if (this.keep.has('tools') && t.tool !== 'start') p.unsaved = true;
     return true;
   }
-  take(p, id) { const i = p.tools.indexOf(id); if (i < 0) return; if (p.held === id) this.hold(p, null); p.tools.splice(i, 1); this.sendTools(p); }
+  take(p, id) { const i = p.tools.indexOf(id); if (i < 0) return; if (p.held === id) this.hold(p, null); p.tools.splice(i, 1); this.sendTools(p); if (this.keep.has('tools')) p.unsaved = true; }
   sendTools(p) { this.send(p.id, { t: 'tools', list: p.tools.map(id => toolView(this.parts.get(id))) }); }
   hold(p, id) {
     p.held = id; this.all({ t: 'hold', id: p.id, tool: id ? toolView(this.parts.get(id)) : null });
@@ -146,27 +164,68 @@ export class Room {
   }
   all(msg) { for (const id of this.players.keys()) this.send(id, msg); }
 
+  // ---------- saving ----------
+  record(p) { return (p.rec ||= newRecord()); }
+  // write a player's progress down: the things the game remembers by itself, or (all) everything
+  save(p, all = false) {
+    const r = this.record(p), want = k => all || this.keep.has(k);
+    for (const [k, v] of p.stats) if (want('stat:' + k)) setIn(r.s, k, v);
+    if (want('checkpoint')) r.c = p.checkpoint?.name ?? null;
+    if (want('tools')) r.t = p.tools.map(id => this.parts.get(id)?.name).filter(Boolean);
+    r.n = p.name; r.at = Date.now(); p.unsaved = false; this.saves.put(p.key, r);
+    this.send(p.id, { t: 'saved', ...(all ? { all } : {}) });
+  }
+  // give a player their saved progress back
+  load(p, all = false) {
+    const r = p.rec; if (!r?.at) return false; const want = k => all || this.keep.has(k);
+    for (const k of this.game.stats) if (want('stat:' + k) && k in r.s) p.stats.set(k, r.s[k]);
+    if (want('checkpoint') && r.c !== null) { const c = this.game.parts.find(q => q.name === r.c && this.parts.has(q.id)); if (c) p.checkpoint = { name: c.name, id: c.id }; }
+    if (want('tools')) for (const n of r.t) this.give(p, this.game.parts.find(q => q.name === n && q.tool !== 'no' && this.parts.has(q.id)));
+    this.statsDirty = true; this.fire('sv_loaded', { player: p }); return true;
+  }
+  // forget a player and let them start over
+  wipe(p) {
+    p.rec = null; p.unsaved = false; if (p.key) this.saves.drop(p.key);
+    for (const k of this.game.stats) p.stats.set(k, 0);
+    p.checkpoint = null; for (const id of [...p.tools]) if (this.parts.get(id)?.tool !== 'start') this.take(p, id);
+    p.unsaved = false; this.statsDirty = true; if (!p.dead) this.respawn(p);
+  }
+  saveAll() { for (const p of this.players.values()) if (p.unsaved) this.save(p); }
+  changedStat(p, k) { this.statsDirty = true; if (this.keep.has('stat:' + k)) p.unsaved = true; }
+  // other saved values: one per player, or one for everybody
+  setData(p, k, v) { const r = this.record(p); setIn(r.d, k, v); r.at = Date.now(); r.n = p.name; p.unsaved = true; }
+  setShared(k, v) { setIn(this.saves.shared.d, k, v); this.saves.onChange(); }
+  // variables everyone shares; the saved ones live in the save file, so every copy of the game sees them
+  getVar(k) { return (this.keep.has('var:' + k) ? this.saves.shared.v[k] : this.vars.get(k)) ?? 0; }
+  setVar(k, v) { if (this.keep.has('var:' + k)) { setIn(this.saves.shared.v, k, v); this.saves.onChange(); } else this.vars.set(k, v); }
+
   // ---------- players ----------
-  join(id, name, avatar) {
+  // key = who this is, for saving (nobody else may see it). No key = nothing is kept after they leave.
+  join(id, name, avatar, key = null) {
     const p = {
       id, name: cleanName(name), avatar: cleanAvatar(avatar), pos: [0, 5, 0], yaw: 0, anim: 0, hp: 100,
       speed: this.game.settings.speed, jump: this.game.settings.jump, stats: new Map(this.game.stats.map(s => [s, 0])),
-      checkpoint: null, keys: new Set(), gui: new Map([...this.gui].map(([k, x]) => [k, { ...x }])), tools: [], held: null, aim: null, usedAt: -1, hitBy: null, dead: 0, seq: 0, moved: true, chatAt: 0,
+      checkpoint: null, keys: new Set(), gui: new Map([...this.gui].map(([k, x]) => [k, { ...x }])), tools: [], held: null, aim: null, usedAt: -1, hitBy: null, dead: 0, seq: 0, moved: true, chatAt: 0, askAt: -1,
+      key, rec: this.saves.get(key), unsaved: false,
     };
     this.players.set(id, p);
     this.send(id, {
       t: 'welcome', id, name: this.game.name, settings: this.game.settings, statNames: this.game.stats, gui: [...p.gui.values()],
       parts: [...this.parts.values()].map(view), players: [...this.players.values()].map(q => this.pview(q)),
+      saves: this.game.save.length > 0 || this.game.data.length > 0, best: this.game.stats.filter(s => this.keep.has('stat:' + s)),
     });
     for (const q of this.players.values()) if (q !== p) this.send(q.id, { t: 'join', p: this.pview(p) });
     for (const q of this.game.parts) if (q.tool === 'start' && this.parts.has(q.id)) this.give(p, q);
-    this.respawn(p);
+    if (this.keep.size) this.load(p);
+    p.unsaved = false; this.respawn(p);
     this.statsDirty = true;
     this.fire('ev_join', { player: p });
   }
   pview(p) { return { id: p.id, name: p.name, avatar: p.avatar, pos: p.pos, yaw: p.yaw, hp: p.hp, held: p.held ? toolView(this.parts.get(p.held)) : null }; }
   leave(id) {
-    if (!this.players.delete(id)) return;
+    const gone = this.players.get(id); if (!gone) return;
+    if (gone.unsaved) this.save(gone);
+    this.players.delete(id);
     for (const part of this.parts.values()) part.touching.delete(id);
     this.threads = this.threads.filter(t => t.ctx.player?.id !== id);
     this.all({ t: 'leave', id }); this.statsDirty = true;
@@ -174,11 +233,13 @@ export class Room {
   respawn(p) {
     const spawns = [...this.parts.values()].filter(q => q.shape === 'spawn');
     const s = spawns[Math.floor(Math.random() * spawns.length)];
-    const at = p.checkpoint || (s ? [s.pos[0], s.pos[1] + s.size[1] / 2 + 0.2, s.pos[2]] : [0, 6, 0]);
+    const at = this.checkpointOf(p) || (s ? [s.pos[0], s.pos[1] + s.size[1] / 2 + 0.2, s.pos[2]] : [0, 6, 0]);
     p.dead = 0; p.hp = 100; p.hitBy = null;
     this.all({ t: 'hp', id: p.id, hp: 100 });
     this.teleport(p, at, true);
   }
+  // where the checkpoint is now (it may have moved, or be gone)
+  checkpointOf(p) { const c = p.checkpoint, q = c && this.parts.get(c.id); return q ? [q.pos[0], q.pos[1] + ext(q)[1] / 2 + 0.2, q.pos[2]] : c?.pos; }
   teleport(p, pos, spawn = false) {
     p.pos = [...pos]; p.seq++; p.moved = true;
     for (const part of this.parts.values()) part.touching.delete(p.id);
@@ -231,6 +292,12 @@ export class Room {
       if (!text || this.time - p.chatAt < 0.7) return;
       p.chatAt = this.time;
       this.all({ t: 'chat', id, name: p.name, text: this.filter ? this.filter(text) : text });
+    } else if (m.t === 'emote' || m.t === 'top' || m.t === 'wipe') {
+      if (this.time - p.askAt < 0.4) return;
+      p.askAt = this.time;
+      if (m.t === 'emote') { if (EMOTES.includes(m.e) && !p.dead) this.all({ t: 'emote', id, e: m.e }); }
+      else if (m.t === 'wipe') { this.wipe(p); this.send(id, { t: 'wiped' }); }
+      else if (this.keep.has('stat:' + m.stat)) { if (p.unsaved) this.save(p); this.send(id, { t: 'top', stat: m.stat, list: this.saves.top(m.stat) }); }
     }
   }
 
@@ -307,6 +374,7 @@ export class Room {
     this.threads = this.threads.filter(t => !t.done);
     this.fall(dt); this.fly(dt);
     for (const p of this.players.values()) if (p.dead && p.dead <= this.time) this.respawn(p);
+    if (this.time > this.saveAt) { this.saveAt = this.time + 3; this.saveAll(); }
     this.flush();
   }
   fall(dt) {
@@ -404,7 +472,7 @@ const STATEMENTS = {
   },
   // world: make new things while the game runs. Inside "create", "me" is the new object.
   *wo_add(r, b, c) {
-    const self = r.create({ name: 'New ' + pick(F(b).SHAPE, SHAPES), shape: pick(F(b).SHAPE, SHAPES.filter(s => s !== 'spawn')), size: [4, 4, 4], color: '#a0a4b0', pos: ['X', 'Y', 'Z'].map(k => r.n(b, k, c)) }, c.self);
+    const self = r.create({ name: 'New ' + pick(F(b).SHAPE, SHAPES), shape: pick(F(b).SHAPE, SHAPES.filter(s => s !== 'spawn')), size: F(b).SHAPE === 'npc' ? [2.4, 5, 2.4] : [4, 4, 4], color: '#a0a4b0', pos: ['X', 'Y', 'Z'].map(k => r.n(b, k, c)) }, c.self);
     const gen = r.run(b.inputs?.DO?.block, { self, player: c.player }), first = gen.next(); // its own script, so ours carries on
     if (!first.done && r.threads.length < MAX_THREADS) r.threads.push({ key: 'new' + self.id, ctx: { self, player: c.player }, wake: first.value ? r.time + first.value : 0, gen });
   },
@@ -414,6 +482,8 @@ const STATEMENTS = {
     if (p.tool !== 'no') p.origin = s.origin || s.id;
     r.fire('ev_start', { player: c.player, only: p }); r.fire('ev_clone', { player: c.player, only: p });
   },
+  *wo_sky(r, b) { r.game.settings.sky = pick(F(b).SKY, SKIES); r.all({ t: 'sky', sky: r.game.settings.sky }); },
+  *wo_weather(r, b) { r.game.settings.weather = pick(F(b).W, WEATHER); r.all({ t: 'sky', weather: r.game.settings.weather }); },
   // tools
   *tl_give(r, b, c) { const t = F(b).TOOL === 'me' ? c.self : r.parts.get(F(b).TOOL); for (const p of r.who(c)) r.give(p, t, true); },
   *tl_take(r, b, c) { const id = F(b).TOOL === 'me' ? c.self?.id : F(b).TOOL; for (const p of r.who(c)) r.take(p, id); },
@@ -432,6 +502,9 @@ const STATEMENTS = {
   *lo_hide(r, b, c) { if (c.self) r.set(c.self, 'hidden', true); },
   *lo_opacity(r, b, c) { if (c.self) r.set(c.self, 'opacity', num(1 - r.n(b, 'N', c) / 100, 1, 0, 1)); },
   *lo_solid(r, b, c) { if (c.self) r.set(c.self, 'solid', F(b).S !== 'ghost'); },
+  *lo_fx(r, b, c) { if (c.self) r.set(c.self, 'fx', pick(F(b).FX, EFFECTS)); },
+  *lo_light(r, b, c) { if (c.self) r.set(c.self, 'light', num(r.val(b, 'N', c), 0, 0, 60)); },
+  *lo_burst(r, b, c) { if (c.self) r.all({ t: 'fx', k: pick(F(b).FX, BURSTS), pos: c.self.pos, c: c.self.color }); },
   *lo_label(r, b, c) { if (c.self) r.set(c.self, 'label', show(r.val(b, 'TEXT', c)).slice(0, 80)); },
   // screen
   *ui_text(r, b, c) { const text = show(r.val(b, 'TEXT', c)); for (const p of r.who(c)) r.send(p.id, { t: 'gui', at: pick(F(b).AT, ['top', 'middle', 'bottom']), text }); },
@@ -457,9 +530,11 @@ const STATEMENTS = {
   *pl_jump(r, b, c) { for (const p of r.who(c)) { p.jump = num(r.val(b, 'N', c), 50, 0, 400); r.send(p.id, { t: 'power', jump: p.jump }); } },
   *pl_checkpoint(r, b, c) {
     const s = c.self; if (!s) return;
-    for (const p of r.who(c)) p.checkpoint = [s.pos[0], s.pos[1] + s.size[1] / 2 + 0.2, s.pos[2]];
+    for (const p of r.who(c)) { if (p.checkpoint?.id === s.id) continue; p.checkpoint = { name: s.name, id: s.id, pos: [s.pos[0], s.pos[1] + ext(s)[1] / 2 + 0.2, s.pos[2]] }; if (r.keep.has('checkpoint')) p.unsaved = true; }
   },
+  *pl_shake(r, b, c) { const n = num(r.val(b, 'N', c), 5, 0, 10); for (const p of r.who(c)) r.send(p.id, { t: 'shake', n }); },
   *pl_say(r, b, c) { const text = show(r.val(b, 'TEXT', c)).slice(0, 120); for (const p of r.who(c)) r.all({ t: 'say', id: p.id, text }); },
+  *pl_emote(r, b, c) { const e = pick(F(b).E, EMOTES); for (const p of r.who(c)) if (!p.dead) r.all({ t: 'emote', id: p.id, e }); },
   *so_play(r, b, c) { for (const p of r.who(c)) r.send(p.id, { t: 'sound', s: str(F(b).S, 12) }); },
   // events + control
   *ev_broadcast(r, b, c) { const m = str(F(b).MSG); r.fire('ev_msg', { player: c.player, test: h => str(F(h).MSG) === m }); yield; },
@@ -482,32 +557,37 @@ const STATEMENTS = {
   },
   *co_delete(r, b, c) { if (c.self) { r.kill(c.self); return 'stop'; } },
   // variables
-  *va_set(r, b, c) { r.vars.set(str(F(b).VAR), r.val(b, 'V', c)); },
-  *va_change(r, b, c) { const k = str(F(b).VAR); r.vars.set(k, num(num(r.vars.get(k)) + r.n(b, 'V', c), 0, -1e12, 1e12)); },
-  *st_set(r, b, c) { for (const p of r.who(c)) p.stats.set(str(F(b).VAR), r.val(b, 'V', c)); r.statsDirty = true; },
-  *st_change(r, b, c) {
-    const k = str(F(b).VAR);
-    for (const p of r.who(c)) p.stats.set(k, num(num(p.stats.get(k)) + r.n(b, 'V', c), 0, -1e12, 1e12));
-    r.statsDirty = true;
-  },
+  *va_set(r, b, c) { r.setVar(str(F(b).VAR), r.val(b, 'V', c)); },
+  *va_change(r, b, c) { const k = str(F(b).VAR); r.setVar(k, big(big(r.getVar(k)) + big(r.val(b, 'V', c)))); },
+  *st_set(r, b, c) { const k = str(F(b).VAR); for (const p of r.who(c)) { p.stats.set(k, r.val(b, 'V', c)); r.changedStat(p, k); } },
+  *st_change(r, b, c) { const k = str(F(b).VAR); for (const p of r.who(c)) { p.stats.set(k, big(big(p.stats.get(k)) + big(r.val(b, 'V', c)))); r.changedStat(p, k); } },
+  // saving
+  *sv_save(r, b, c) { for (const p of r.who(c)) r.save(p, true); },
+  *sv_load(r, b, c) { for (const p of r.who(c)) r.load(p, true); },
+  *sv_wipe(r, b, c) { for (const p of r.who(c)) r.wipe(p); },
+  *sv_set(r, b, c) { const k = str(F(b).VAR, 24); for (const p of r.who(c)) r.setData(p, k, r.val(b, 'V', c)); },
+  *sv_change(r, b, c) { const k = str(F(b).VAR, 24); for (const p of r.who(c)) r.setData(p, k, big(big(p.rec?.d[k]) + big(r.val(b, 'V', c)))); },
+  *sv_gset(r, b, c) { r.setShared(str(F(b).VAR, 24), r.val(b, 'V', c)); },
+  *sv_gchange(r, b, c) { const k = str(F(b).VAR, 24); r.setShared(k, big(big(r.saves.shared.d[k]) + big(r.val(b, 'V', c)))); },
 };
+const big = v => num(v, 0, -1e12, 1e12); // scores can get much larger than positions and sizes
 const truthy = v => v === true || (typeof v === 'number' && v !== 0) || (typeof v === 'string' && v !== '' && v !== '0' && v !== 'false');
 const one = (r, c) => r.who(c)[0];
 
 const VALUES = {
-  num: (r, b) => num(F(b).NUM),
+  num: (r, b) => big(F(b).NUM),
   txt: (r, b) => str(F(b).TEXT),
   op_math(r, b, c) {
-    const x = r.n(b, 'A', c), y = r.n(b, 'B', c);
+    const x = big(r.val(b, 'A', c)), y = big(r.val(b, 'B', c));
     const v = { '+': x + y, '-': x - y, '*': x * y, '/': y ? x / y : 0, mod: y ? ((x % y) + y) % y : 0 }[F(b).OP];
     return num(v, 0, -1e12, 1e12);
   },
   op_random(r, b, c) {
-    const x = r.n(b, 'A', c), y = r.n(b, 'B', c), lo = Math.min(x, y), hi = Math.max(x, y);
+    const x = big(r.val(b, 'A', c)), y = big(r.val(b, 'B', c)), lo = Math.min(x, y), hi = Math.max(x, y);
     return Number.isInteger(x) && Number.isInteger(y) ? lo + Math.floor(Math.random() * (hi - lo + 1)) : lo + Math.random() * (hi - lo);
   },
   op_bool: (r, b) => F(b).B !== 'false',
-  op_round: (r, b, c) => Math.round(r.n(b, 'A', c)),
+  op_round: (r, b, c) => Math.round(big(r.val(b, 'A', c))),
   op_join: (r, b, c) => str(show(r.val(b, 'A', c)) + show(r.val(b, 'B', c))),
   op_cmp(r, b, c) {
     let x = r.val(b, 'A', c), y = r.val(b, 'B', c);
@@ -528,7 +608,10 @@ const VALUES = {
   se_key: (r, b, c) => r.who(c).some(p => F(b).KEY === 'any' ? p.keys.size : p.keys.has(F(b).KEY)),
   se_timer: r => Math.floor(r.time * 10) / 10,
   se_count: r => r.players.size,
-  va_get: (r, b) => r.vars.get(str(F(b).VAR)) ?? 0,
+  va_get: (r, b) => r.getVar(str(F(b).VAR)),
   st_get: (r, b, c) => one(r, c)?.stats.get(str(F(b).VAR)) ?? 0,
+  sv_get: (r, b, c) => one(r, c)?.rec?.d[str(F(b).VAR, 24)] ?? 0,
+  sv_gget: (r, b) => r.saves.shared.d[str(F(b).VAR, 24)] ?? 0,
+  sv_has: (r, b, c) => !!one(r, c)?.rec?.at,
 };
 export const SUPPORTED = [...Object.keys(STATEMENTS), ...Object.keys(VALUES)];

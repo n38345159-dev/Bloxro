@@ -5,23 +5,35 @@ import os from 'node:os';
 import path from 'node:path';
 import WebSocket from 'ws';
 import { Room, SUPPORTED, cleanGame } from '../shared/room.js';
-import { TEMPLATES, B, script } from '../shared/templates.js';
+import { TEMPLATES, PREFABS, B, script } from '../shared/templates.js';
 import { filterText } from '../server/filter.js';
 import { stale } from '../scripts/site.js';
 import { startServer } from '../server/index.js';
 
 const N = n => ({ block: { type: 'num', fields: { NUM: n } } });
+const HATS = ['gu_click', 'tl_use', 'tl_equip', 'sv_loaded'], known = n => n.startsWith('ev_') || HATS.includes(n) || SUPPORTED.includes(n), blocks = l => (JSON.stringify(l).match(/"type":"\w+_\w+"/g) || []).map(x => x.slice(8, -1));
 const make = (parts, extra) => { const out = []; const r = new Room({ parts, ...extra }, (id, m) => out.push({ id, ...m })); return { r, out }; };
 const run = (r, s) => { for (let i = 0; i < s * 30; i++) r.tick(); };
 
 test('every starter game only uses blocks that exist, and runs', () => {
   for (const [id, t] of Object.entries(TEMPLATES)) {
     const g = t.make();
-    const types = JSON.stringify([g.script, ...g.parts.map(p => p.script)]).match(/"type":"\w+"/g) || [];
-    for (const x of types) { const n = x.slice(8, -1); assert.ok(n.startsWith('ev_') || ['gu_click', 'tl_use', 'tl_equip'].includes(n) || SUPPORTED.includes(n), `${id}: ${n}`); }
+    for (const n of blocks([g.script, ...g.parts.map(p => p.script)])) assert.ok(known(n), `${id}: ${n}`);
+    const c = cleanGame(g); assert.equal(c.parts.length, g.parts.length, id); assert.deepEqual(c.save, g.save || [], `${id} remembers what it says`);
     const { r } = make(g.parts, g); r.join('a', 'Al', {}); run(r, 5);
     assert.equal(r.players.size, 1);
   }
+});
+test('everything in the toolbox works, has a picture, and stands on the floor', () => {
+  const img = new URL('../public/img/', import.meta.url), seen = new Set(); assert.ok(PREFABS.length > 45);
+  for (const f of PREFABS) {
+    assert.ok(!seen.has(f.key), f.key); seen.add(f.key); assert.ok(fs.statSync(new URL(`kit/${f.key}.webp`, img)).size > 500, f.key);
+    const parts = f.make(); assert.ok(parts.length, f.key); assert.equal(cleanGame({ parts }).parts.length, parts.length, f.key); for (const n of blocks(parts.map(p => p.script))) assert.ok(known(n), `${f.key}: ${n}`);
+    for (const p of parts) for (const v of [...p.pos, ...p.size]) assert.ok(Number.isFinite(v), f.key); if (f.cat !== 'tool') assert.ok(Math.min(...parts.map(p => p.pos[1] - Math.hypot(...p.size) / 2)) < 2.5, `${f.key} floats`);
+    const { r } = make([{ id: 'floor', pos: [0, -1, 0], size: [200, 2, 200] }, ...parts], { stats: f.stats || [] }); r.join('a', 'Al');
+    for (const p of [...r.parts.values()]) for (const t of ['touch', 'click', 'equip']) { r.message('a', { t, id: p.id }); r.message('a', { t: 'use', at: [5, 0, 5] }); run(r, 0.1); } run(r, 3); assert.equal(r.players.size, 1, f.key);
+  }
+  for (const id of Object.keys(TEMPLATES)) assert.ok(fs.statSync(new URL(id + '.jpg', img)).size > 5000, id);
 });
 test('lava kills, then the player respawns', () => {
   const { r, out } = make([{ id: 'l', script: script([B('ev_touch'), B('pl_kill')]) }]);
@@ -71,6 +83,7 @@ test('server: publish, ownership, multiplayer, no file leaks', async () => {
     assert.ok(!(await fetch(`${u}/api/games/${post.id}`, { headers: h('b') }).then(r => r.json())).game);
     assert.equal((await fetch(`${u}/api/games/${post.id}`, { method: 'DELETE', headers: h('b') })).status, 403);
     for (const p of ['/..%2fpackage.json', '/shared/..%2fpackage.json', '/downloads/..%2fdata']) assert.equal((await fetch(u + p)).status, 404, p);
+    const kinds = new Set(); for (const f of fs.readdirSync(new URL('../public/', import.meta.url), { recursive: true })) { const k = path.extname(f); if (!k || kinds.has(k)) continue; kinds.add(k); const r = await fetch(`${u}/${f.replaceAll(path.sep, '/')}`); assert.equal(r.status, 200, f); assert.ok(!/octet-stream/.test(r.headers.get('content-type')), `the browser is told what ${k} is`); }
     const join = name => new Promise(ok => { const ws = new WebSocket(u.replace('http', 'ws') + '/ws'), got = []; ws.on('open', () => ws.send(JSON.stringify({ t: 'hello', game: post.id, name }))); ws.on('message', d => { const m = JSON.parse(d); got.push(m); if (m.t === 'welcome') ok({ ws, got }); }); });
     const a = await join('Al'), b = await join('Bo');
     b.ws.send(JSON.stringify({ t: 'chat', text: 'hi!' })); await new Promise(r => setTimeout(r, 1000));
@@ -82,7 +95,7 @@ test('server: publish, ownership, multiplayer, no file leaks', async () => {
 
 test('the .exe apps carry every library file the pages load', () => {
   const config = fs.readFileSync(new URL('../desktop/config.cjs', import.meta.url), 'utf8'), pub = new URL('../public/', import.meta.url);
-  const pages = ['index.html', 'play.html', 'studio.html', 'css/base.css', 'js/studio.js'].map(f => fs.readFileSync(new URL(f, pub), 'utf8')).join('\n');
+  const pages = ['index.html', 'play.html', 'studio.html', ...['css', 'js'].flatMap(d => fs.readdirSync(new URL(d, pub)).map(f => `${d}/${f}`))].map(f => fs.readFileSync(new URL(f, pub), 'utf8')).join('\n');
   const real = u => u.replace('vendor/', '').replace('field-colour/', '@blockly/field-colour/dist/').replace('fonts/', '@fontsource/');
   const used = [...pages.matchAll(/\bvendor\/[\w./-]+\.(?:js|woff2)/g)].map(m => real(m[0])).concat([...pages.matchAll(/three\/addons\/([\w/]+\.js)/g)].map(m => 'three/examples/jsm/' + m[1]));
   assert.ok(used.length > 7); for (const f of used) assert.ok(config.includes(`'${f}'`), f);
