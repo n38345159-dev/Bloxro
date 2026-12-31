@@ -135,11 +135,55 @@ function arena() {
     script: script([B('ev_start'), B('co_forever', {}, { DO: DO(B('wo_copy', { P: p.at(-1).id }, { X: at(), Y: N(40), Z: at() }), B('co_wait', {}, { SECS: N(1.5) })) })],
       [B('ev_join'), B('ui_big', {}, { TEXT: T('Press 1 to grab your sword!'), SECS: N(3) })]) });
 }
+// Flapjack Fling: bonk your friends off a giant pancake stack with kitchen stuff.
+function fling() {
+  const p = [], add = (...a) => { const q = part(...a); p.push(q); return q; }, R = (a, b) => V(B('op_random', {}, { A: N(a), B: N(b) }));
+  const when = (cond, ...then) => B('co_if', {}, { IF: V(cond), DO: DO(...then) }), stat = k => V(B('st_get', { VAR: k }));
+  const low = () => B('op_cmp', { OP: '<' }, { A: V(B('pl_pos', { AXIS: 'y' })), B: N(35) }); // no bonking on the plate upstairs
+  // the stack
+  add('Top Pancake', [0, -2, 0], [84, 4, 84], '#e0a158', { shape: 'cylinder' });
+  [['#fff1d6', 82, 1], ['#c98240', 88, 4], ['#fff1d6', 82, 1], ['#b97233', 90, 4]].reduce((y, [c, w, h], i) => { add('Layer ' + (i + 1), [0, y - h / 2, 0], [w, h, w], c, { shape: 'cylinder' }); return y - h; }, -4);
+  add('Syrup Sea', [0, -40, 0], [600, 2, 600], '#8a3d0c', { material: 'ice', script: script([B('ev_touch'), B('so_play', { S: 'sad' }), B('pl_kill')]) });
+  const butter = add('Butter', [0, 1.5, 0], [13, 3, 13], '#ffe36e', { rot: [0, 20, 0] });
+  [[24, 14, '#4b4fc4', 6], [29, 9, '#4b4fc4', 5], [-25, 17, '#e8354a', 7], [-14, -28, '#4b4fc4', 6], [27, -16, '#e8354a', 7]].forEach(([x, z, c, s], i) => add(c === '#e8354a' ? 'Strawberry ' + (i + 1) : 'Blueberry ' + (i + 1), [x, s / 2 - 0.6, z], [s, s, s], c, { shape: 'ball' }));
+  for (const [i, x, z] of [[1, -32, -6], [2, 10, 32]]) add('Toaster ' + i, [x, 1, z], [7, 2, 5], '#b9c6d8', { label: 'POP!', material: 'ice', script: script([B('ev_touch'), B('so_play', { S: 'boing' }), B('pl_launch', {}, { N: N(115) })]) });
+  [[-48, 24, -14], [54, 18, 14], [6, 26, -54]].forEach(([x, y, z], i) => add('Toast Island ' + (i + 1), [x, y, z], [13, 2, 13], '#d18b47', { material: 'wood' }));
+  add('Rolling Pin of Doom', [-24, 2, -16], [4, 26, 4], '#e3b67c', { shape: 'cylinder', rot: [90, 0, 0], material: 'wood', script: script(
+    [B('ev_start'), B('co_forever', {}, { DO: DO(B('mo_glide', { DIR: 'right' }, { N: N(48), SECS: N(4) }), B('co_wait', {}, { SECS: N(2) }), B('mo_glide', { DIR: 'left' }, { N: N(48), SECS: N(4) }), B('co_wait', {}, { SECS: N(2) })) })],
+    [B('ev_touch'), B('pl_knock', {}, { N: N(75) }), B('co_wait', {}, { SECS: N(0.4) })]) });
+  // grumpy toast that fights back, so it's fun alone too
+  [[18, 26, 9], [-20, 4, 10], [14, -26, 8], [-6, 30, 11]].forEach(([x, z, s], i) => add('Grumpy Toast ' + (i + 1), [x, 2.6, z], [4, 5, 1.4], '#c77f3a', { label: 'GRR', solid: false, script: script(
+    [B('ev_start'), B('co_forever', {}, { DO: DO(when(B('op_cmp', { OP: '<' }, { A: V(B('se_dist')), B: N(28) }), B('mo_chase', {}, { N: N(s) }))) })],
+    [B('ev_touch'), B('pl_knock', {}, { N: N(50) }), B('co_wait', {}, { SECS: N(0.8) })],
+    [B('ev_hit'), B('so_play', { S: 'boing' }), B('st_change', { VAR: 'Crumbs' }, { V: N(1) }), B('mo_glide', { DIR: 'up' }, { N: N(40), SECS: N(0.5) }), B('lo_hide'), B('co_wait', {}, { SECS: N(4) }), B('mo_home'), B('lo_show')]) }));
+  const storm = add('Storm Toast', [-48, 27, -14], [5, 1.2, 5], '#e39a4c', { label: 'STORM TOAST', script: script([B('ev_touch'), B('pl_knock', {}, { N: N(85) })], [B('ev_clone'), B('lo_label', {}, { TEXT: T('') }), B('lo_fall', { S: 'fall' }), B('co_wait', {}, { SECS: N(6) }), B('co_delete')]) });
+  // the kitchen stuff
+  const tool = (name, size, color, power, reach, wait, more) => add(name, [0, 47, 104], size, color, { solid: false, tool: 'pickup', ...more, script: script([B('tl_use'), when(low(), B('so_play', { S: 'jump' }), B('tl_bonk', {}, { N: N(power), R: N(reach) })), B('co_wait', {}, { SECS: N(wait) })], ...(more.tool ? [] : [[B('ev_start'), B('lo_hide')]])) });
+  const spat = tool('Spatula', [1.6, 4.4, 0.25], '#cfd6e4', 70, 8, 0.5, { shape: 'pan', tool: 'start' }), pan = tool('Frying Pan', [3, 4.6, 0.5], '#454a5c', 105, 8, 0.9, { shape: 'pan' });
+  const whisk = tool('Whisk', [1.3, 4.2, 1.3], '#ff8fb8', 48, 8, 0.15, { shape: 'pan' }), pin = tool('Rolling Pin', [1.3, 6, 1.3], '#e3b67c', 150, 12, 1.4, { shape: 'cylinder', material: 'wood' });
+  // the breakfast plate upstairs, where you start and unlock things
+  add('Plate', [0, 45, 90], [46, 2, 46], '#ffffff', { shape: 'cylinder' }); add('Plate Rim', [0, 44.4, 90], [52, 1.6, 52], '#6fb7ff', { shape: 'cylinder' }); p.push(spawn([0, 46.5, 102]));
+  [[pan, 10, -13], [whisk, 25, 0], [pin, 50, 13]].forEach(([t, cost, x]) => {
+    add(t.name + ' Pad', [x, 46.3, 86], [6, 0.6, 6], t.color, { material: 'neon', label: `${t.name.toUpperCase()}: ${cost} crumbs`, script: script([B('ev_touch'), B('co_ifelse', {}, { IF: V(B('op_cmp', { OP: '<' }, { A: stat('Crumbs'), B: N(cost) })),
+      DO: DO(B('ui_big', {}, { TEXT: T(`You need ${cost} crumbs!`), SECS: N(1.5) }), B('so_play', { S: 'sad' })), ELSE: DO(B('tl_give', { TOOL: t.id }), B('ui_big', {}, { TEXT: T(`${t.name} unlocked!`), SECS: N(1.5) }), B('so_play', { S: 'win' })) })]) });
+  });
+  add('Jump In', [0, 46.4, 72], [9, 0.8, 7], '#3ddc84', { material: 'neon', label: 'JUMP IN!', script: script([B('ev_touch'), B('pl_tp', { TARGET: butter.id }), B('so_play', { S: 'pop' })]) });
+  const has = t => B('tl_has', { TOOL: t.id }), power = () => [when(low(), when(has(spat), B('pl_launch', {}, { N: N(80) }), B('so_play', { S: 'boing' })), when(has(pan), B('so_play', { S: 'boom' }), B('pl_launch', {}, { N: N(125) })),
+    when(has(whisk), B('so_play', { S: 'laser' }), B('pl_speed', {}, { N: N(42) }), B('co_wait', {}, { SECS: N(2.5) }), B('pl_speed', {}, { N: N(20) })),
+    when(has(pin), B('so_play', { S: 'pop' }), B('wo_add', { SHAPE: 'box' }, { X: P('tl_aim', 'x'), Y: plus(P('tl_aim', 'y'), 3), Z: P('tl_aim', 'z'), DO: DO(B('lo_dims', {}, { X: N(8), Y: N(6), Z: N(8) }), B('lo_color', { COLOR: '#ffe36e' }), B('co_wait', {}, { SECS: N(6) }), B('co_delete')) })),
+    B('co_wait', {}, { SECS: N(3) }))];
+  return { ...game('Flapjack Fling', 'Bonk your friends off a giant pancake stack! Earn crumbs, unlock better kitchen stuff, and watch out for toast storms.', p, { stats: ['Crumbs', 'KOs'], settings: { sky: 'candy', speed: 20 },
+    script: script([B('ev_bonk'), B('st_change', { VAR: 'Crumbs' }, { V: N(1) }), B('so_play', { S: 'boing' })], [B('ev_ko'), B('st_change', { VAR: 'KOs' }, { V: N(1) }), B('st_change', { VAR: 'Crumbs' }, { V: N(5) }), B('ui_big', {}, { TEXT: T('FLUNG! +5 crumbs'), SECS: N(1.5) })],
+      [B('ev_key', { KEY: 'e' }), ...power()], [B('gu_click', { G: 'gpow' }), ...power()], [B('ev_join'), B('ui_big', {}, { TEXT: T('Press 1 for your spatula!'), SECS: N(3) })],
+      [B('ev_start'), B('co_forever', {}, { DO: DO(B('co_wait', {}, { SECS: N(35) }), B('ui_big', {}, { TEXT: T('TOAST STORM!'), SECS: N(2) }), B('co_repeat', {}, { N: N(18), DO: DO(B('wo_copy', { P: storm.id }, { X: R(-34, 34), Y: N(38), Z: R(-34, 34) }), B('co_wait', {}, { SECS: N(0.3) })) })) })]) }),
+    gui: [{ id: 'gpow', name: 'Power', type: 'button', x: 83, y: 38, w: 15, h: 10, text: 'POWER (E)', color: '#ff7a3d', font: 4 }] };
+}
 export const TEMPLATES = {
   baseplate: { title: 'Empty Baseplate', make: () => game('My Game', '', [part('Baseplate', [0, -1, 0], [100, 2, 100], '#5ecb4f', { material: 'grass' }), spawn([0, 0.5, 0])]) },
   obby: { title: 'Obby', starter: true, make: obby },
   coins: { title: 'Coin Game', starter: true, make: coins },
   zombies: { title: 'Zombies', starter: true, make: zombies },
+  fling: { title: 'Bonk Game', starter: true, make: fling },
   arena: { title: 'Tool Arena', starter: true, make: arena },
   shop: { title: 'Clicker Shop', starter: true, make: shop },
   hangout: { title: 'Hangout', starter: true, make: hangout },

@@ -112,7 +112,7 @@ export class GameClient {
       case 'leave': if (p) { p.buddy.dispose(); this.players.delete(m.id); this.line('', `${p.name} left.`); this.drawBoard(); } break;
       case 'parts': for (const id of m.del) this.world.remove(id); for (const q of m.add) this.world.add(q); for (const id in m.u) this.world.update(id, m.u[id], true); break;
       case 'move': for (const [id, pos, yaw, anim] of m.mv) { const q = this.players.get(id); if (q && id !== this.id) { q.to.fromArray(pos); q.yaw = yaw; q.anim = anim; } } break;
-      case 'tp': this.seq = m.seq; this.body.pos.fromArray(m.pos); this.body.vel.set(0, 0, 0); this.body.ground = null; this.held.clear(); if (m.spawn) { this.down = false; } break;
+      case 'tp': this.seq = m.seq; this.body.pos.fromArray(m.pos); this.body.vel.set(0, 0, 0); this.body.knock = 0; this.body.ground = null; this.held.clear(); if (m.spawn) { this.down = false; } break;
       case 'hp': if (p) p.hp = m.hp; if (m.id === this.id) { this.hpBar.style.width = m.hp + '%'; this.hpText.textContent = Math.ceil(m.hp); if (m.hp < 100) { this.ui.classList.remove('ouch'); void this.ui.offsetWidth; this.ui.classList.add('ouch'); } } if (p && m.hp === 100) p.down = false; break;
       case 'die': if (p) p.down = true; if (m.id === this.id) { this.down = true; play('ouch'); } break;
       case 'stats': for (const [id, s] of m.s) { const q = this.players.get(id); if (q) q.stats = new Map(s); } this.drawBoard(); break;
@@ -125,7 +125,7 @@ export class GameClient {
       case 'swing': p?.buddy.swing(); break;
       case 'big': this.showBig(m.text, m.secs); break;
       case 'win': this.showBig(m.id === this.id ? 'YOU WIN!' : `${m.name} wins!`, 3.5); this.confetti(); break;
-      case 'launch': this.body.vel.y = m.n; this.body.grounded = false; this.body.ground = null; this.air = 0.1; break;
+      case 'launch': if (m.v) { this.body.vel.fromArray(m.v); this.body.knock = 0.7; play('boing'); } else this.body.vel.y = m.n; this.body.grounded = false; this.body.ground = null; this.air = 0.1; break;
       case 'power': Object.assign(this.power, m.speed !== undefined ? { speed: m.speed } : { jump: m.jump }); break;
       case 'sound': play(m.s); break;
     }

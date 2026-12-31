@@ -4,7 +4,7 @@
 // into real JavaScript, so a game somebody else made can't run code on your PC.
 
 export const TICK = 1 / 30;
-export const SHAPES = ['box', 'ball', 'cylinder', 'wedge', 'spawn', 'sword', 'blaster'];
+export const SHAPES = ['box', 'ball', 'cylinder', 'wedge', 'spawn', 'sword', 'blaster', 'pan'];
 export const TOOL = ['no', 'pickup', 'start']; // not a tool / pick it up in the world / everyone starts with it
 export const MATERIALS = ['plastic', 'neon', 'glass', 'wood', 'grass', 'brick', 'ice'];
 export const SKIES = ['day', 'sunset', 'night', 'space', 'candy'];
@@ -117,9 +117,12 @@ export class Room {
     return l > 0.01 ? d.map(v => v / l) : [-Math.sin(p.yaw), 0, -Math.cos(p.yaw)];
   }
   hitPart(part, player) { if (!part.hidden) this.fire('ev_hit', { player, only: part }); }
-  swing(p, dmg, reach) {
+  fling(q, dx, dz, n) { const l = Math.hypot(dx, dz) || 1; this.send(q.id, { t: 'launch', v: [dx / l * n, n * 0.55, dz / l * n] }); }
+  credit(q, by) { q.hitBy = { by, until: this.time + 8 }; }
+  // damage, or with push: send people flying
+  swing(p, dmg, reach, push = 0) {
     const dir = this.aim(p, true), near = (dx, dz, d) => d <= reach && (d < 3 || (dx * dir[0] + dz * dir[2]) / (Math.hypot(dx, dz) || 1) > 0.3);
-    for (const q of this.players.values()) if (q !== p && !q.dead) { const [x, y, z] = q.pos.map((v, i) => v - p.pos[i]); if (near(x, z, Math.hypot(x, y, z))) this.hurt(q, dmg); }
+    for (const q of this.players.values()) if (q !== p && !q.dead) { const [x, y, z] = q.pos.map((v, i) => v - p.pos[i]); if (near(x, z, Math.hypot(x, y, z))) { this.credit(q, p); if (push) { this.fling(q, x || dir[0], z || dir[2], push); this.fire('ev_bonk', { player: p }); } else this.hurt(q, dmg); } }
     for (const q of [...this.parts.values()]) if (canHit(q)) {
       const e = ext(q), gap = [0, 1, 2].map(i => { const v = q.pos[i] - p.pos[i] - (i === 1 ? 2.5 : 0); return Math.sign(v) * Math.max(0, Math.abs(v) - e[i] / 2); });
       if (near(q.pos[0] - p.pos[0], q.pos[2] - p.pos[2], Math.hypot(...gap))) this.hitPart(q, p);
@@ -134,7 +137,7 @@ export class Room {
       const { d, by, dmg, until } = s.fly; let gone = this.time > until;
       for (let i = 0; i < 3 && !gone; i++) { // small steps, so fast shots can't skip through things
         s.pos = s.pos.map((v, k) => v + d[k] * 90 * dt / 3);
-        for (const q of this.players.values()) if (q !== by && !q.dead && Math.hypot(q.pos[0] - s.pos[0], q.pos[2] - s.pos[2]) < 1.8 && s.pos[1] > q.pos[1] - 0.4 && s.pos[1] < q.pos[1] + 5.4) { this.hurt(q, dmg); gone = true; break; }
+        for (const q of this.players.values()) if (q !== by && !q.dead && Math.hypot(q.pos[0] - s.pos[0], q.pos[2] - s.pos[2]) < 1.8 && s.pos[1] > q.pos[1] - 0.4 && s.pos[1] < q.pos[1] + 5.4) { this.credit(q, by); this.hurt(q, dmg); gone = true; break; }
         if (!gone) for (const q of this.parts.values()) if (!q.fly && !q.hidden && (q.solid || canHit(q)) && ext(q).every((e, k) => Math.abs(s.pos[k] - q.pos[k]) < e / 2 + 0.4)) { this.hitPart(q, by); gone = true; break; }
       }
       if (gone) this.kill(s); else this.set(s, 'pos', s.pos);
@@ -148,7 +151,7 @@ export class Room {
     const p = {
       id, name: cleanName(name), avatar: cleanAvatar(avatar), pos: [0, 5, 0], yaw: 0, anim: 0, hp: 100,
       speed: this.game.settings.speed, jump: this.game.settings.jump, stats: new Map(this.game.stats.map(s => [s, 0])),
-      checkpoint: null, keys: new Set(), gui: new Map([...this.gui].map(([k, x]) => [k, { ...x }])), tools: [], held: null, aim: null, usedAt: -1, dead: 0, seq: 0, moved: true, chatAt: 0,
+      checkpoint: null, keys: new Set(), gui: new Map([...this.gui].map(([k, x]) => [k, { ...x }])), tools: [], held: null, aim: null, usedAt: -1, hitBy: null, dead: 0, seq: 0, moved: true, chatAt: 0,
     };
     this.players.set(id, p);
     this.send(id, {
@@ -172,7 +175,7 @@ export class Room {
     const spawns = [...this.parts.values()].filter(q => q.shape === 'spawn');
     const s = spawns[Math.floor(Math.random() * spawns.length)];
     const at = p.checkpoint || (s ? [s.pos[0], s.pos[1] + s.size[1] / 2 + 0.2, s.pos[2]] : [0, 6, 0]);
-    p.dead = 0; p.hp = 100;
+    p.dead = 0; p.hp = 100; p.hitBy = null;
     this.all({ t: 'hp', id: p.id, hp: 100 });
     this.teleport(p, at, true);
   }
@@ -189,6 +192,7 @@ export class Room {
       p.dead = this.time + 2;
       this.all({ t: 'die', id: p.id });
       this.fire('ev_died', { player: p });
+      const h = p.hitBy; if (h && h.until > this.time && this.players.has(h.by.id)) this.fire('ev_ko', { player: h.by }); // falling off after a bonk counts too
     }
   }
   message(id, m) {
@@ -414,6 +418,8 @@ const STATEMENTS = {
   *tl_give(r, b, c) { const t = F(b).TOOL === 'me' ? c.self : r.parts.get(F(b).TOOL); for (const p of r.who(c)) r.give(p, t, true); },
   *tl_take(r, b, c) { const id = F(b).TOOL === 'me' ? c.self?.id : F(b).TOOL; for (const p of r.who(c)) r.take(p, id); },
   *tl_swing(r, b, c) { const n = Math.max(0, r.n(b, 'N', c)), reach = num(r.val(b, 'R', c), 8, 0, 100); for (const p of r.who(c)) if (!p.dead) r.swing(p, n, reach); },
+  *tl_bonk(r, b, c) { const n = num(r.val(b, 'N', c), 0, 0, 300), reach = num(r.val(b, 'R', c), 8, 0, 100); for (const p of r.who(c)) if (!p.dead && n) r.swing(p, 0, reach, n); },
+  *pl_knock(r, b, c) { const s = c.self, n = num(r.val(b, 'N', c), 0, 0, 300); if (s) for (const p of r.who(c)) if (!p.dead) r.fling(p, p.pos[0] - s.pos[0], p.pos[2] - s.pos[2], n); },
   *tl_shoot(r, b, c) { const n = Math.max(0, r.n(b, 'N', c)); for (const p of r.who(c)) if (!p.dead) r.shoot(p, color(F(b).COLOR, '#ffe14d'), n); },
   // looks
   *lo_dims(r, b, c) { if (c.self) { const s = ['X', 'Y', 'Z'].map(k => num(r.val(b, k, c), 1, 0.1, 2000)); c.self.home.size = [...s]; r.set(c.self, 'size', s); } },

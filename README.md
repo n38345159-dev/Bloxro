@@ -46,6 +46,8 @@ In Studio, click **Sword**, **Blaster** or **Builder** under *Tools*. Or click a
 
 ![Tools](docs/tools.png)
 
+**Send people flying:** use `BONK!` in a tool, or `knock player away from me` in any object. `when a player bonks someone` and `when a player knocks someone out` go in the Whole Game code. The **Flapjack Fling** starter game shows how it all fits together.
+
 ## Making new things while the game runs
 
 The *World* blocks can create a new object or copy one you built. Inside `create a ... and tell it to`, "me" is the new object. In Lua:

@@ -56,3 +56,18 @@ test('arena and tool prefabs work: builder builds where you aim', () => {
 test('a coin standing on its edge lands on the floor, not in it', () => {
   const { r } = start({ parts: [floor, { id: 'c', shape: 'cylinder', size: [3, 0.6, 3], rot: [90, 0, 0], pos: [0, 9, 0], anchored: false }] }); run(r, 2); assert.ok(Math.abs(r.parts.get('c').pos[1] - 1.5) < 0.01);
 });
+test('bonk sends people flying and gives credit when they fall', () => {
+  const src = 'me.onUse(function(player)\n  player.bonk(80, 8)\nend)\n', s = lua(src); assert.equal(toLua(s, { parts: [], guis: [] }).trim(), src.trim());
+  const { r, out } = start({ stats: ['Points'], script: lua('game.onBonk(function(player) player.stats.Points += 1 end)\ngame.onKO(function(player) player.stats.Points += 10 end)'), parts: [floor, { id: 's', tool: 'start', script: s }] });
+  r.join('a', 'Al'); r.join('b', 'Bo'); put(r, 'a', [0, 0, 0]); put(r, 'b', [0, 0, -4]); const pts = () => r.players.get('a').stats.get('Points');
+  r.message('a', { t: 'equip', id: 's' }); r.message('a', { t: 'use', at: [0, 3, -9] }); run(r, 0.2); const v = out.find(m => m.to === 'b' && m.t === 'launch').v; assert.deepEqual(v.map(Math.round), [0, 44, -80]);
+  assert.equal(r.players.get('b').hp, 100); assert.equal(pts(), 1); r.message('b', { t: 'fell' }); run(r, 0.1); assert.equal(pts(), 11); assert.equal(r.players.get('b').stats.get('Points'), 0);
+  run(r, 3); r.message('b', { t: 'fell' }); run(r, 0.1); assert.equal(pts(), 11, 'no credit for falling on your own');
+});
+test('Flapjack Fling: pads need crumbs, no bonking upstairs, storms clean up', () => {
+  const { r, out } = start(TEMPLATES.fling.make()); r.join('a', 'Al'); r.join('b', 'Bo'); const a = r.players.get('a'), id = n => r.game.parts.find(q => q.name === n).id, names = () => a.tools.map(t => r.parts.get(t).name).join();
+  run(r, 0.2); assert.equal(names(), 'Spatula'); r.message('a', { t: 'touch', id: id('Frying Pan') }); assert.equal(names(), 'Spatula', 'hidden pan is not free');
+  r.message('a', { t: 'touch', id: id('Frying Pan Pad') }); run(r, 0.2); assert.equal(names(), 'Spatula'); a.stats.set('Crumbs', 10); r.message('a', { t: 'untouch', id: id('Frying Pan Pad') }); r.message('a', { t: 'touch', id: id('Frying Pan Pad') }); run(r, 0.2); assert.equal(names(), 'Spatula,Frying Pan');
+  r.message('a', { t: 'equip', id: id('Spatula') }); const flung = () => out.filter(m => m.to === 'b' && m.v).length; const n0 = flung(); put(r, 'a', [0, 46, 90]); put(r, 'b', [0, 46, 86]); r.message('a', { t: 'use', at: [0, 49, 80] }); run(r, 1); assert.equal(flung(), n0);
+  put(r, 'a', [0, 3, 10]); put(r, 'b', [0, 3, 6]); r.message('a', { t: 'use', at: [0, 6, 0] }); run(r, 0.1); assert.ok(flung() > n0); run(r, 60); assert.ok([...r.parts.values()].filter(q => q.clone).length === 0);
+});

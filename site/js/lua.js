@@ -5,7 +5,7 @@ export const CALLS = {
   'me.move': ['mo_move', 'f:DIR:dir', 'v:N'], 'me.glide': ['mo_glide', 'f:DIR:dir', 'v:N', 'v:SECS'], 'me.turn': ['mo_spin', 'f:AXIS:axis', 'v:N'], 'me.chase': ['mo_chase', 'v:N'], 'me.goTo': ['mo_goto', 'v:X', 'v:Y', 'v:Z'], 'me.goHome': ['mo_home'],
   'me.randomColor': ['lo_randcolor'], 'me.hide': ['lo_hide'], 'me.show': ['lo_show'], 'me.copy': ['co_clone'], 'me.delete': ['co_delete'], 'me.checkpoint': ['pl_checkpoint'],
   'player.kill': ['pl_kill'], 'player.hurt': ['pl_damage', 'v:N'], 'player.heal': ['pl_heal', 'v:N'], 'player.launch': ['pl_launch', 'v:N'], 'player.teleport': ['pl_tp', 'p:TARGET'], 'player.say': ['pl_say', 't:TEXT'], 'player.win': ['ui_win'],
-  'player.give': ['tl_give', 'p:TOOL'], 'player.take': ['tl_take', 'p:TOOL'], 'player.swing': ['tl_swing', 'v:N', 'v:R'], 'player.shoot': ['tl_shoot', 'f:COLOR:#', 'v:N'],
+  'player.give': ['tl_give', 'p:TOOL'], 'player.take': ['tl_take', 'p:TOOL'], 'player.swing': ['tl_swing', 'v:N', 'v:R'], 'player.bonk': ['tl_bonk', 'v:N', 'v:R'], 'player.knock': ['pl_knock', 'v:N'], 'player.shoot': ['tl_shoot', 'f:COLOR:#', 'v:N'],
   'workspace.copy': ['wo_copy', 'p:P', 'v:X', 'v:Y', 'v:Z'], 'me.resize': ['lo_dims', 'v:X', 'v:Y', 'v:Z'],
   'screen.text': ['ui_text', 't:TEXT', 'f:AT:at'], 'screen.big': ['ui_big', 't:TEXT', 'v:SECS'], 'screen.clear': ['ui_clear'], 'sound.play': ['so_play', 'f:S:sound'], 'game.shout': ['ev_broadcast', 'f:MSG'], wait: ['co_wait', 'v:SECS'],
 };
@@ -19,7 +19,7 @@ export const GETS = {
   'player.name': ['pl_name', {}], 'player.health': ['pl_health', {}], 'game.time': ['se_timer', {}], 'game.playerCount': ['se_count', {}],
 };
 export const HATS = {
-  'game.onStart': ['ev_start'], 'me.onTouch': ['ev_touch'], 'me.onClick': ['ev_click'], 'game.onKey': ['ev_key', 'f:KEY:key'], 'game.onJoin': ['ev_join'], 'game.onDeath': ['ev_died'], 'game.onHear': ['ev_msg', 'f:MSG'], 'me.onCopy': ['ev_clone'], 'me.onUse': ['tl_use'], 'me.onHold': ['tl_equip'], 'me.onHit': ['ev_hit'],
+  'game.onStart': ['ev_start'], 'me.onTouch': ['ev_touch'], 'me.onClick': ['ev_click'], 'game.onKey': ['ev_key', 'f:KEY:key'], 'game.onJoin': ['ev_join'], 'game.onDeath': ['ev_died'], 'game.onHear': ['ev_msg', 'f:MSG'], 'me.onCopy': ['ev_clone'], 'me.onUse': ['tl_use'], 'me.onHold': ['tl_equip'], 'me.onHit': ['ev_hit'], 'game.onBonk': ['ev_bonk'], 'game.onKO': ['ev_ko'],
 };
 const GUI_SETS = { text: ['gu_text', 't:TEXT'], color: ['gu_color', 'f:COLOR:#'], value: ['gu_bar', 'v:N'] };
 const NO_PLAYER = new Set(['ev_start', 'ev_clone', 'ev_msg']);
